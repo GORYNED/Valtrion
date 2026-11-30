@@ -310,7 +310,7 @@ class GateTests(unittest.TestCase):
             manager = lease.LeaseManager(Path(folder))
             probe = self.Probe(memory=3000.0)
             gate = unityguard.Gate(manager, unityguard.GuardSettings(False, 2048), probe, poll_sec=0,
-                                   reserve_session="new")
+                                   reserve_session="new")  # the slots below are taken just now: their Editors are starting
             self.assertTrue(manager.try_acquire(lease.slot_resource(lease.UNITY_EDITOR_RESOURCE, 1), "dev", "other", 300).acquired)
             self.assertIn("4096 MiB are needed", gate())
             probe.memory = 5000.0
@@ -321,6 +321,28 @@ class GateTests(unittest.TestCase):
             self.assertIn("4096 MiB are needed", gate())
             manager.release(lease.slot_resource(lease.UNITY_EDITOR_RESOURCE, 1), "other", os.getpid())
             self.assertIsNone(gate())
+
+    def test_an_editor_that_has_started_gets_no_allowance_and_the_minimum_stays_flat(self):
+        from datetime import timedelta
+
+        from valtrion import core, lease
+
+        now = [core.now()]
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            manager = lease.LeaseManager(Path(folder), clock=lambda: now[0])
+            probe = self.Probe(memory=3000.0)
+            gate = unityguard.Gate(manager, unityguard.GuardSettings(False, 2048), probe, poll_sec=0, reserve_session="new",
+                                   clock=lambda: now[0])
+            for number, session in ((1, "first"), (2, "second")):
+                self.assertTrue(manager.try_acquire(lease.slot_resource(lease.UNITY_EDITOR_RESOURCE, number), "dev", session, 3600).acquired)
+            self.assertIn("6144 MiB are needed", gate())  # both Editors are starting
+            now[0] += timedelta(seconds=unityguard.EDITOR_STARTUP_SEC - 1)
+            self.assertTrue(manager.renew(lease.slot_resource(lease.UNITY_EDITOR_RESOURCE, 1), "first", os.getpid()))  # keeps the start time
+            self.assertIn("6144 MiB are needed", gate())
+            now[0] += timedelta(seconds=1)
+            self.assertIsNone(gate())  # both have started: their memory is no longer free, so only the minimum is needed
+            probe.memory = 2000.0
+            self.assertIn("2048 MiB are needed", gate())
 
     def test_a_refusal_is_remembered_for_the_poll_time_and_a_pass_never_is(self):
         now = [0.0]

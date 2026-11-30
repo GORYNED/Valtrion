@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import time
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Callable, Iterable, Sequence
 
@@ -319,6 +320,9 @@ class SystemProbe(Probe):
 
 #: Seconds between two looks at the process list and free memory while a run waits for them.
 GUARD_POLL_SEC = 5.0
+#: Seconds after taking its slot during which another Editor counts as starting in `unity run`: until then it may not have allocated
+#: its memory, so the minimum free memory is reserved once more for it.
+EDITOR_STARTUP_SEC = 120.0
 #: Makes the probe when a caller names none. A seam for tests of the callers (the build stage, the Editor provider), which must not
 #: depend on the Editors that happen to run on the machine.
 probe_factory: Callable[[], Probe] = SystemProbe
@@ -380,12 +384,15 @@ class Gate:
     It is asked before the caller holds an Editor slot, so a run that waits for an Editor outside the leases (or for free memory) leaves
     its slot to others instead of keeping it idle. A refusal is remembered for `poll_sec`, so a caller that retries every second does not
     start a process listing each time; a pass is never remembered (the checks are made again once the slot is taken).
-    `reserve_session` adds one minimum-memory allowance per other occupied Editor slot, excluding that session itself."""
+    `reserve_session` adds one minimum-memory allowance per other Editor slot taken less than `EDITOR_STARTUP_SEC` ago, excluding that
+    session itself: such an Editor may not have allocated its memory yet, so the free memory it will use still looks free. An Editor
+    that started earlier is already counted by the free memory and gets no allowance."""
 
     def __init__(self, manager: lease.LeaseManager, settings: GuardSettings, probe: Probe | None = None, poll_sec: float = GUARD_POLL_SEC,
                  say: Callable[[str], None] | None = None, monotonic: Callable[[], float] = time.monotonic,
-                 reserve_session: str | None = None) -> None:
+                 reserve_session: str | None = None, clock: Callable[[], datetime] = core.now) -> None:
         self._reserve_session = reserve_session
+        self._clock = clock
         self._manager = manager
         self._settings = settings
         self._probe = probe
@@ -411,9 +418,9 @@ class Gate:
         holders = [record.pid for record in held]
         settings = self._settings
         if self._reserve_session is not None:
-            others = sum(1 for record in held if record.resource.startswith(lease.UNITY_EDITOR_RESOURCE + ":slot")
-                         and record.session != self._reserve_session)
-            settings = GuardSettings(settings.orphan_editors, settings.min_free_memory_mib * (1 + others))
+            starting = sum(1 for record in held if record.resource.startswith(lease.UNITY_EDITOR_RESOURCE + ":slot")
+                           and record.session != self._reserve_session and self._starting(record))
+            settings = GuardSettings(settings.orphan_editors, settings.min_free_memory_mib * (1 + starting))
         problem, notes = check(self._probe, settings, holders)
         for note in notes:
             if note not in self._noted:
@@ -423,6 +430,15 @@ class Gate:
         self._refusal = problem
         self._refused_until = now + self._poll_sec
         return problem
+
+    def _starting(self, record: lease.LeaseRecord) -> bool:
+        """Whether the Editor of a slot may still be starting: the slot was taken less than `EDITOR_STARTUP_SEC` ago (a time that cannot
+        be read counts as starting)."""
+        try:
+            age = (self._clock() - core.parse_utc(record.acquired_utc)).total_seconds()
+        except ValueError:
+            return True
+        return age < EDITOR_STARTUP_SEC
 
 
 def build_gate(manager: lease.LeaseManager, home: Path | None, say: Callable[[str], None] | None = None, probe: Probe | None = None,

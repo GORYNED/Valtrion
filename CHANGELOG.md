@@ -2,6 +2,10 @@
 
 Core (the `valtrion` Python package) and the Unity package `com.goryned.valtrion.unity` are versioned independently. The Unity changelog is in `integrations/unity/com.goryned.valtrion.unity/CHANGELOG.md`; `compat.json` lists compatible pairs.
 
+## Unreleased
+
+- **The Unity memory guard no longer counts running Editors twice.** `unity run` used to need `minFreeMemoryMiB` once more for each other occupied Editor slot, also after that Editor had allocated its memory (and so was no longer counted as free): with 3 GB set and one other Editor running, a run waited for 6 GB. Now the extra amount is added only for an Editor slot taken less than 120 s ago, whose Editor may still be starting; otherwise `minFreeMemoryMiB` is the free memory a start needs, whatever the number of Editors.
+
 ## 1.3.0 (2026-11-24)
 
 - **`unity run` no longer waits silently for an offload host.** A run sent to another host because the local Editor slots were busy used to wait for the host's answer without a limit and without a word while the host checked out the commit and prepared the project. Now the sender reads the host's `lease slots` every 10 s until a slot there is held by this run (Unity has started). Until then it gives the host up and runs the command here (in the local queue) when a local slot becomes free, when the host does not answer three times in a row, or after the new `offload.startSec` of `host.json` (default 300, 0: no limit); the host's run is stopped through the end of its input and gives its leases back. It says every minute that it is still waiting. With `--offload` a host that gives up ends the run `BLOCKED` instead. Once Unity has started on the host nothing changes: the run is waited for as before.

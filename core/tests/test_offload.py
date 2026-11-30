@@ -703,7 +703,7 @@ class SendingJobTests(HostTestCase):
         spec = self.started[0].extra["offload"]
         self.assertEqual(("editor", ["Game"], "2022.3.1f1", False), (spec["kind"], spec["names"], spec["unityVersion"], spec["force"]))
         self.assertEqual("run", spec["forward"]["command"])
-        self.assertEqual(str(self.project), spec["projectDir"])
+        self.assertEqual(str(self.project.resolve()), spec["projectDir"])  # resolved: on macOS the temporary folder is behind a link
 
     def test_a_relative_plan_path_is_made_absolute_for_the_job(self):
         self.mark()
