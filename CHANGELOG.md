@@ -2,7 +2,7 @@
 
 Core (the `valtrion` Python package) and the Unity package `com.goryned.valtrion.unity` are versioned independently. The Unity changelog is in `integrations/unity/com.goryned.valtrion.unity/CHANGELOG.md`; `compat.json` lists compatible pairs.
 
-## Unreleased
+## 1.3.1 (2026-11-30)
 
 - **The Unity memory guard no longer counts running Editors twice.** `unity run` used to need `minFreeMemoryMiB` once more for each other occupied Editor slot, also after that Editor had allocated its memory (and so was no longer counted as free): with 3 GB set and one other Editor running, a run waited for 6 GB. Now the extra amount is added only for an Editor slot taken less than 120 s ago, whose Editor may still be starting; otherwise `minFreeMemoryMiB` is the free memory a start needs, whatever the number of Editors.
 
