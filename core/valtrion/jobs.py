@@ -575,7 +575,10 @@ class _Runner:
         gate = None
         if slots is not None and resource == lease.UNITY_EDITOR_RESOURCE:
             # host.json unityGuard: no Editor outside a lease and enough free memory, checked before the slot is held (off without it)
-            gate = unityguard.build_gate(self.leases, self.home, lambda text: self.events.emit("log", text, data={"resource": resource}))
+            # `project` (the folder the Editor opens) lets an idle Editor of another project pass; without it every Editor outside a
+            # lease blocks
+            gate = unityguard.build_gate(self.leases, self.home, lambda text: self.events.emit("log", text, data={"resource": resource}),
+                                         project=item.get("project") or None)
         self._wait_since = time.monotonic()  # the time spent here is a wait for someone else: it does not count against the timeout
         try:
             if slots is not None:

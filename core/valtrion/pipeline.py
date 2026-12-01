@@ -1273,7 +1273,7 @@ def execute(pipeline: Mapping[str, Any], pipeline_path: Path | None, ctx: JobCon
                     else:
                         wanted = [{"resource": lease.unity_project_resource(project_dir), "worktree": str(project_dir)}]
                         if adapter.build_uses_editor:
-                            wanted.append({"resource": lease.UNITY_EDITOR_RESOURCE, "slots": capacity})
+                            wanted.append({"resource": lease.UNITY_EDITOR_RESOURCE, "slots": capacity, "project": str(project_dir)})
                         for item in wanted:
                             reason = ctx.acquire(item)
                             if reason:

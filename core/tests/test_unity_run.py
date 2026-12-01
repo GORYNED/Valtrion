@@ -699,6 +699,27 @@ class GuardTests(UnityRunTestCase):
         self.assertFalse(dump.exists())
         self.assertNoLeases()
 
+    def test_an_idle_editor_of_another_project_does_not_block_but_one_of_this_project_or_a_batch_job_does(self):
+        other = self.base / "Other"
+        (other / "ProjectSettings").mkdir(parents=True)
+
+        def editor(arguments):
+            return unityguard.Proc(4242, 1, self.EDITOR.path, f"{self.EDITOR.path} {arguments}")
+
+        code, lines, err = self.unity(probe=FakeProbe([editor(f"-projectpath {other} -batchmode -useHub -hubIPC")]))
+        self.assertEqual("STATUS PASS", lines[-1])
+        self.assertIn("do not block this run", err)
+        code, lines, _ = self.unity(probe=FakeProbe([editor(f"-projectpath {other} -batchmode")], memory=512.0))
+        self.assertEqual("STATUS BLOCKED", lines[-1])
+        self.assertIn("only 512 MiB of memory are free", lines[0])  # its memory still counts
+        for arguments, why in ((f"-batchmode -projectPath {self.project}", "holds this run's project"),
+                               (f"-batchmode -projectPath {other} -runTests", "a batch job"),
+                               (f"-batchmode -projectPath {other} -executeMethod Build.Run", "a batch job")):
+            code, lines, _ = self.unity(probe=FakeProbe([editor(arguments)]))
+            self.assertEqual("STATUS BLOCKED", lines[-1], arguments)
+            self.assertIn(why, lines[0])
+        self.assertNoLeases()
+
     def test_an_editor_below_the_holder_of_a_live_lease_is_not_an_orphan(self):
         other = self.occupy("other-resource")  # a live lease held by this process
         child = unityguard.Proc(4243, os.getpid(), self.EDITOR.path, self.EDITOR.command)

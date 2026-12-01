@@ -258,6 +258,160 @@ class CheckTests(unittest.TestCase):
         self.assertIn("and 3 more", reason)
 
 
+class ProjectTests(unittest.TestCase):
+    """Which Editor outside the leases blocks a run: a batch job, the run's own project or an unreadable project; an idle Editor of another
+    project (one an agent keeps open for screenshots) does not, and its memory still counts."""
+
+    UNITY = "/Applications/Unity/Hub/Editor/6000.6.7f1/Unity.app/Contents/MacOS/Unity"
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        self.base = Path(folder.name)
+        self.run_project = self.make_project("task-ab12cd/Game")
+        self.other = self.make_project("task-cd34ef/Game")
+
+    def make_project(self, name):
+        path = self.base / name
+        (path / "ProjectSettings").mkdir(parents=True)
+        return path
+
+    def editor(self, arguments, pid=5000, ppid=1):
+        command = f"{self.UNITY} {arguments}"
+        return Proc(pid, ppid, command, command)
+
+    def resident(self, project, pid=5000):
+        """An Editor as the Unity CLI starts it (`unity projects open --batchmode --until-ready`): `-projectpath`, lower case."""
+        return self.editor(f"-projectpath {project} -acceptSoftwareTermsForThisRunOnly -batchmode -useHub -hubIPC", pid)
+
+    def check(self, processes, memory=64000.0, project="run", os_name="macos"):
+        probe = CheckTests.Fixed(processes, memory)
+        probe.os_name = os_name
+        return unityguard.check(probe, unityguard.GuardSettings(), [], self.run_project if project == "run" else project)
+
+    def test_an_idle_editor_of_another_project_does_not_block_and_is_noted(self):
+        reason, notes = self.check([self.resident(self.other)])
+        self.assertIsNone(reason)
+        self.assertEqual(1, len(notes))
+        self.assertIn("pid 5000", notes[0])
+        self.assertIn("do not block", notes[0])
+
+    def test_its_memory_still_counts(self):
+        reason, _ = self.check([self.resident(self.other)], memory=100.0)
+        self.assertIn("only 100 MiB", reason)
+        self.assertNotIn("outside any lease", reason)
+
+    def test_an_editor_of_the_same_project_blocks_whatever_the_spelling(self):
+        for spelling in (self.run_project, f"{self.run_project}/", str(self.run_project).upper()):
+            reason, _ = self.check([self.resident(spelling)])
+            self.assertIn("outside any lease", reason or "", spelling)
+            self.assertIn("holds this run's project", reason, spelling)
+        link = self.base / "link"
+        try:
+            link.symlink_to(self.run_project, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            return
+        self.assertIn("holds this run's project", self.check([self.resident(link)])[0] or "")
+
+    def test_a_batch_job_left_behind_blocks_whatever_its_project(self):
+        for arguments in (f"-batchmode -projectPath {self.other} -runTests -testPlatform EditMode",
+                          f"-batchmode -projectPath {self.other} -executeMethod Build.Run -quit",
+                          f"-batchmode -projectPath {self.other} -RUNTESTS"):
+            reason, _ = self.check([self.editor(arguments)])
+            self.assertIn("a batch job", reason or "", arguments)
+
+    def test_an_editor_whose_project_cannot_be_read_blocks(self):
+        missing = self.base / "gone"
+        parent = self.base / "task-cd34ef"  # an existing folder that is no Unity project: a path cut short in the process list
+        for arguments in ("-batchmode", "-projectPath", "-projectPath -batchmode", "-projectPath . -batchmode", "-projectPath Game",
+                          f"-projectPath {missing} -batchmode", f"-projectPath {parent}"):
+            reason, _ = self.check([self.editor(arguments)])
+            self.assertIn("its project cannot be read", reason or "", arguments)
+        bad = Proc(5000, 1, self.UNITY, f"{self.UNITY} -projectPath /x/\ufffd -batchmode")
+        self.assertIn("its command line cannot be read", self.check([bad])[0] or "")
+
+    def test_odd_values_block_and_never_raise(self):
+        for value in ("/x/a\x00b", "/x/\ud800"):
+            reason, _ = self.check([self.editor(f"-projectPath {value} -batchmode")])
+            self.assertIn("its project cannot be read", reason or "", repr(value))
+        self.assertIn("outside any lease", self.check([self.resident(self.other)], project="/x/a\x00b")[0] or "")
+
+    def test_two_project_paths_leave_the_project_open(self):
+        both = self.editor(f"-projectPath {self.other} -projectPath {self.run_project} -batchmode")
+        self.assertIn("holds this run's project", self.check([both])[0] or "")
+        third = self.make_project("task-ef56ab/Game")
+        self.assertIn("its project cannot be read", self.check([self.editor(f"-projectPath {self.other} -projectPath {third}")])[0] or "")
+
+    def test_batch_flags_in_other_shapes(self):
+        for arguments in (f'-projectPath {self.other} "-runTests"', f"-projectPath {self.other} -executeMethod=Build.Run"):
+            self.assertIn("a batch job", self.check([self.editor(arguments)])[0] or "", arguments)
+
+    def test_a_run_that_does_not_name_its_project_is_blocked_by_every_editor_outside_the_leases(self):
+        reason, _ = self.check([self.resident(self.other)], project=None)
+        self.assertIn("this run does not name its project", reason or "")
+
+    def test_paths_with_spaces(self):
+        run_project, other = self.make_project("My Game"), self.make_project("My Game Copy")
+        resident = self.editor(f"-projectPath {other} -logFile {other}/Logs/Editor.log -batchmode")
+        self.assertEqual((None, 1), (lambda r: (r[0], len(r[1])))(self.check([resident], project=run_project)))
+        same = self.editor(f"-projectPath {run_project} -batchmode")
+        self.assertIn("holds this run's project", self.check([same], project=run_project)[0] or "")
+        last = self.editor(f"-batchmode -projectPath {run_project}")
+        self.assertIn("holds this run's project", self.check([last], project=run_project)[0] or "")
+        # A folder name with " -" in it: the run's project is still found among the possible values.
+        dashed = self.make_project("Game -copy")
+        self.assertIn("holds this run's project", self.check([self.resident(dashed)], project=dashed)[0] or "")
+
+    def test_an_import_worker_is_judged_with_the_editor_that_started_it(self):
+        parent = self.resident(self.other, pid=6000)
+        worker = self.editor("-adb2 -batchMode -noUpm -name AssetImportWorker0 -parentPid 6000", pid=6001, ppid=6000)
+        self.assertIsNone(self.check([parent, worker])[0])
+        job = self.editor(f"-batchmode -projectPath {self.other} -runTests", pid=6000)
+        self.assertIn("pid 6001, a batch job", self.check([job, worker])[0] or "")
+        alone = self.editor("-adb2 -batchMode -noUpm -name AssetImportWorker0", pid=6001, ppid=1)  # its Editor is gone
+        self.assertIn("its project cannot be read", self.check([alone])[0] or "")
+
+    def test_only_the_blocking_editors_are_listed(self):
+        reason, notes = self.check([self.resident(self.other, pid=7000), self.resident(self.run_project, pid=7001)])
+        self.assertIn("pid 7001", reason)
+        self.assertNotIn("pid 7000", reason)
+        self.assertIn("pid 7000", notes[0])
+
+    def test_windows_command_lines(self):
+        exe = "C:\\Program Files\\Unity\\Hub\\Editor\\6000.6.7f1\\Editor\\Unity.exe"
+        project = "C:\\Users\\dev\\My Game"
+
+        def proc(command):
+            return Proc(5000, 1, exe, command)
+
+        with mock.patch.object(unityguard, "project_key", lambda path, os_name: str(path).lower()), \
+                mock.patch.object(unityguard, "_is_project_folder", lambda text: text.lower().startswith("c:\\users\\dev\\")), \
+                mock.patch.object(unityguard.os.path, "isabs", lambda text: len(text) > 2 and text[1:3] == ":\\"):
+            self.assertIsNone(self.check([proc(f'"{exe}" -batchmode -projectPath "C:\\Users\\dev\\Other Game"')], project=project,
+                                         os_name="windows")[0])
+            self.assertIn("holds this run's project", self.check([proc(f'"{exe}" -projectPath "{project}" -batchmode')], project=project,
+                                                                 os_name="windows")[0] or "")
+            self.assertIn("holds this run's project", self.check([proc(f'{exe} -projectpath "c:\\users\\dev\\my game"')], project=project,
+                                                                 os_name="windows")[0] or "")
+            # CIM gives no command line for some processes: only the executable is known.
+            self.assertIn("its project cannot be read", self.check([proc(exe)], project=project, os_name="windows")[0] or "")
+
+    def test_the_gate_and_build_gate_pass_the_project_on(self):
+        from valtrion import lease
+
+        (self.base / "home").mkdir()
+        manager = lease.LeaseManager(self.base / "home")
+        probe = GateTests.Probe([self.resident(self.other)])
+        self.assertIsNone(unityguard.Gate(manager, unityguard.GuardSettings(), probe, project=self.run_project)())
+        self.assertIn("outside any lease", unityguard.Gate(manager, unityguard.GuardSettings(), probe)() or "")
+        gate = unityguard.build_gate(manager, self.base / "home", probe=probe, default_on=True, project=self.run_project)
+        self.assertIsNone(gate())
+        (self.base / "home" / "host.json").write_text(json.dumps({"unityGuard": {}}), encoding="utf-8")  # blocked_reason: opt in
+        for editor, expected in ((self.resident(self.other), None), (self.resident(self.run_project), "holds this run's project")):
+            reason = unityguard.blocked_reason(manager, self.base / "home", 0, probe=GateTests.Probe([editor]), project=self.run_project)
+            self.assertTrue(reason is None if expected is None else expected in (reason or ""), reason)
+
+
 class BlockedReasonTests(unittest.TestCase):
     def test_a_setting_that_cannot_be_read_does_not_block_a_build_that_never_asked_for_the_check(self):
         from valtrion import lease

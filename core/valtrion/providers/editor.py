@@ -302,7 +302,7 @@ class EditorAdapter(PlatformAdapter):
             return taken.reason or "the Unity project is in use by another run"
         # The slot is taken only when no Editor runs outside a lease and enough memory is free (host.json unityGuard), within the same
         # wait: the project lease is held meanwhile (but not renewed by a keeper yet: it lasts the lease TTL), the slot is left to others.
-        gate = unityguard.build_gate(manager, self._home)
+        gate = unityguard.build_gate(manager, self._home, project=project)
         slot = manager.acquire_slot(lease.UNITY_EDITOR_RESOURCE, capacity, owner, self._session, LEASE_TTL_SEC,
                                     "valtrion editor run", pid, wait_sec=max(0.0, deadline - self._monotonic()), precondition=gate)
         if not slot.acquired:

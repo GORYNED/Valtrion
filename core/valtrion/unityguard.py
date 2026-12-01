@@ -3,7 +3,10 @@
 An Editor that a crashed run left behind, or one started by hand, holds a project open and memory without holding a lease, so a
 leased run would collide with it or starve. The check reads the process list (`ps` on macOS and Linux, PowerShell and CIM on Windows) and
 the free memory (`vm_stat`, `/proc/meminfo`, CIM) through a `Probe`, which the tests replace. A process is inside a lease when it or
-one of its ancestors is the holder process of a live lease. What cannot be read is reported as a note and never blocks.
+one of its ancestors is the holder process of a live lease. An Editor outside every lease blocks a run only when it is a batch job
+(`-runTests`, `-executeMethod`), holds the run's project, or its project cannot be read; an idle Editor of another project (one an agent
+keeps open for screenshots) does not, and its memory still counts in the free-memory check. What cannot be read is reported as a note and
+never blocks.
 
 `host.json` setting `unityGuard`: `{"orphanEditors": true, "minFreeMemoryMiB": 2048}` (the values shown are the defaults;
 `orphanEditors: false` and `minFreeMemoryMiB: 0` turn the checks off).
@@ -18,6 +21,7 @@ import re
 import shutil
 import subprocess
 import time
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -176,10 +180,102 @@ def _posix_program(command: str) -> str | None:
 
 def is_unity_editor(proc: Proc, os_name: str) -> bool:
     """A Unity Editor (also its asset-import workers, which are the same executable), not the Hub, a helper or a program that only has
-    the Editor's path among its arguments. Only the program is looked at, never the arguments."""
+    the Editor's path among its arguments. Only the program is looked at, never the arguments (they only tell, with `blocking_reason`,
+    whether an Editor outside the leases blocks a run)."""
     if os_name == "windows":
         return bool(_WINDOWS_EDITOR.search(proc.path or _first_word(proc.command)))
     return _posix_program(proc.command) is not None
+
+
+def _arguments(proc: Proc, os_name: str) -> str:
+    """The command line of an Editor after its program ("" when the system gave only the program, as CIM does for a process whose
+    command line it cannot read)."""
+    command = proc.command or ""
+    if os_name == "windows":
+        text = command.strip()
+        if text.startswith('"'):
+            end = text.find('"', 1)
+            return text[end + 1:] if end > 0 else ""
+        if proc.path and text.lower().startswith(proc.path.lower()):
+            return text[len(proc.path):]
+        parts = text.split(None, 1)
+        return parts[1] if len(parts) == 2 else ""
+    program = _posix_program(command)
+    return command[len(program):] if program else ""
+
+
+# Loose on purpose (`"-runTests"`, `-executeMethod=X`): taking more Editors for batch jobs only blocks more.
+_BATCH_JOB = re.compile(r"(?:^|[\s\"'])-(?:runTests|executeMethod)(?=[\s\"'=:]|$)", re.IGNORECASE)
+_PROJECT_OPTION = re.compile(r"(?:^|\s)-projectPath\s+", re.IGNORECASE)
+
+
+def _project_candidates(arguments: str) -> list[list[str]]:
+    """What may be the value of each `-projectPath` (any case, as the Unity CLI writes `-projectpath`), one list per occurrence. A
+    quoted value (Windows) is exact. `ps` prints the arguments joined by spaces, so a path with spaces cannot be told from the next
+    argument: every prefix that ends before a word starting with `-`, and the whole rest, are candidates."""
+    found = []
+    for match in _PROJECT_OPTION.finditer(arguments):
+        rest = arguments[match.end():]
+        if rest.startswith('"'):
+            end = rest.find('"', 1)
+            found.append([rest[1:end]] if end > 1 else [])
+            continue
+        ends = [space.start() for space in re.finditer(r"\s+-", rest)] + [len(rest)]
+        found.append([value for value in (rest[:end].strip() for end in ends) if value])
+    return found
+
+
+def project_key(path: "Path | str", os_name: str) -> str:
+    """`path` in the form two spellings of one project folder share: resolved (links followed), NFC, and lower-cased where the file
+    system ignores case (as the `unity-project` lease names it)."""
+    resolved = unicodedata.normalize("NFC", os.path.normcase(os.path.realpath(path)))
+    return resolved.lower() if os_name in ("windows", "macos") else resolved
+
+
+def _is_project_folder(text: str) -> bool:
+    """An absolute path of a Unity project on this machine (it has `ProjectSettings`). A value cut short in the process list, or a
+    parent folder taken for the project, is not one."""
+    return os.path.isabs(text) and os.path.isdir(os.path.join(text, "ProjectSettings"))
+
+
+def blocking_reason(proc: Proc, os_name: str, project: str | None) -> str | None:
+    """Whether an Editor outside any lease blocks a run of the project whose `project_key` is `project`: a batch job (`-runTests`,
+    `-executeMethod`: what a crashed run leaves behind), an Editor of the same project, and an Editor whose project cannot be read
+    (no or a relative `-projectPath`, an unreadable command line, or a run that does not name its project) block; an Editor that holds
+    another existing Unity project does not. Its memory still counts in the free-memory check."""
+    command = proc.command or ""
+    if "�" in command:
+        return "its command line cannot be read"
+    arguments = _arguments(proc, os_name)
+    if _BATCH_JOB.search(arguments):
+        return "a batch job"
+    occurrences = _project_candidates(arguments)
+    if not any(occurrences):
+        return "its project cannot be read"
+    if project is None:
+        return "this run does not name its project"
+    absolute = [value for values in occurrences for value in values if os.path.isabs(value)]
+    try:  # a value the system cannot take as a path (a NUL, a lone surrogate) is not readable
+        if any(project_key(value, os_name) == project for value in absolute):
+            return "it holds this run's project"
+        # One `-projectPath` naming another existing project; two of them leave open which one the Editor took.
+        if len(occurrences) == 1 and any(_is_project_folder(value) for value in absolute):
+            return None
+    except (OSError, ValueError):
+        pass
+    return "its project cannot be read"
+
+
+def _outermost_editor(proc: Proc, table: dict[int, Proc], os_name: str) -> Proc:
+    """The Editor that started `proc` (an asset import worker is an Editor started by an Editor), or `proc` itself."""
+    seen = {proc.pid}
+    current = proc
+    parent = table.get(current.ppid)
+    while parent is not None and parent.pid not in seen and is_unity_editor(parent, os_name):
+        seen.add(parent.pid)
+        current = parent
+        parent = table.get(current.ppid)
+    return current
 
 
 def editors_outside_leases(processes: Iterable[Proc], protected_pids: Iterable[int], os_name: str) -> list[Proc]:
@@ -330,9 +426,10 @@ probe_factory: Callable[[], Probe] = SystemProbe
 
 def blocked_reason(
         manager: lease.LeaseManager, home: Path | None, wait_sec: float, say: Callable[[str], None] | None = None,
-        abort: Callable[[], str | None] | None = None, probe: Probe | None = None) -> str | None:
+        abort: Callable[[], str | None] | None = None, probe: Probe | None = None, project: "Path | str | None" = None) -> str | None:
     """The settings of `host.json` and `wait_until_clear` in one call, for a caller that holds its leases already: None to go on, else the
-    reason to end BLOCKED (a bad `unityGuard` setting is only a note: the checks are skipped)."""
+    reason to end BLOCKED (a bad `unityGuard` setting is only a note: the checks are skipped). `project`: the Unity project the caller
+    opens (see `check`)."""
     try:
         settings = load_settings(home, default_on=False)  # opt in with a unityGuard object in host.json
     except config.ConfigError as error:
@@ -340,13 +437,14 @@ def blocked_reason(
         if say is not None:
             say(f"note: the pre-start Unity checks were skipped: {error}")
         return None
-    return wait_until_clear(manager, settings, probe, wait_sec, GUARD_POLL_SEC, say, abort)
+    return wait_until_clear(manager, settings, probe, wait_sec, GUARD_POLL_SEC, say, abort, project=project)
 
 
 def wait_until_clear(
         manager: lease.LeaseManager, settings: GuardSettings, probe: Probe | None, wait_sec: float, poll_sec: float = GUARD_POLL_SEC,
         say: Callable[[str], None] | None = None, abort: Callable[[], str | None] | None = None,
-        monotonic: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> str | None:
+        monotonic: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
+        project: "Path | str | None" = None) -> str | None:
     """Wait, at most `wait_sec`, until no Unity Editor runs outside a lease and enough memory is free; None when clear, else the reason.
     The caller holds its own leases meanwhile (so its Editor is below a lease holder, never an orphan). `abort` returns a reason to stop
     at once (a lost lease). `say` receives the notices (a note about a check that cannot be made, and a waiting line every 30 s)."""
@@ -361,7 +459,7 @@ def wait_until_clear(
         holders = [item.record.pid for item in manager.list_all() if item.state == "held" and item.record is not None]
         if isinstance(probe, SystemProbe):
             probe.timeout_sec = max(5.0, min(PROBE_TIMEOUT_SEC, deadline - monotonic()))  # a probe never outlasts the wait by much
-        problem, notes = check(probe, settings, holders)
+        problem, notes = check(probe, settings, holders, project)
         for note in notes:
             if note not in noted:
                 noted.add(note)
@@ -386,11 +484,14 @@ class Gate:
     start a process listing each time; a pass is never remembered (the checks are made again once the slot is taken).
     `reserve_session` adds one minimum-memory allowance per other Editor slot taken less than `EDITOR_STARTUP_SEC` ago, excluding that
     session itself: such an Editor may not have allocated its memory yet, so the free memory it will use still looks free. An Editor
-    that started earlier is already counted by the free memory and gets no allowance."""
+    that started earlier is already counted by the free memory and gets no allowance. `project`: the Unity project the caller opens
+    (see `check`)."""
 
     def __init__(self, manager: lease.LeaseManager, settings: GuardSettings, probe: Probe | None = None, poll_sec: float = GUARD_POLL_SEC,
                  say: Callable[[str], None] | None = None, monotonic: Callable[[], float] = time.monotonic,
-                 reserve_session: str | None = None, clock: Callable[[], datetime] = core.now) -> None:
+                 reserve_session: str | None = None, clock: Callable[[], datetime] = core.now,
+                 project: "Path | str | None" = None) -> None:
+        self._project = project
         self._reserve_session = reserve_session
         self._clock = clock
         self._manager = manager
@@ -421,7 +522,7 @@ class Gate:
             starting = sum(1 for record in held if record.resource.startswith(lease.UNITY_EDITOR_RESOURCE + ":slot")
                            and record.session != self._reserve_session and self._starting(record))
             settings = GuardSettings(settings.orphan_editors, settings.min_free_memory_mib * (1 + starting))
-        problem, notes = check(self._probe, settings, holders)
+        problem, notes = check(self._probe, settings, holders, self._project)
         for note in notes:
             if note not in self._noted:
                 self._noted.add(note)
@@ -442,7 +543,7 @@ class Gate:
 
 
 def build_gate(manager: lease.LeaseManager, home: Path | None, say: Callable[[str], None] | None = None, probe: Probe | None = None,
-               default_on: bool = False) -> Gate | None:
+               default_on: bool = False, project: "Path | str | None" = None) -> Gate | None:
     """The gate for the `unityGuard` setting of host.json, or None when the checks are off. A setting that cannot be read is a note
     and no check (it must not newly block builds that never asked for the check)."""
     try:
@@ -451,12 +552,14 @@ def build_gate(manager: lease.LeaseManager, home: Path | None, say: Callable[[st
         if say is not None:
             say(f"note: the pre-start Unity checks were skipped: {error}")
         return None
-    gate = Gate(manager, settings, probe, say=say)
+    gate = Gate(manager, settings, probe, say=say, project=project)
     return gate if gate.active else None
 
 
-def check(probe: Probe, settings: GuardSettings, protected_pids: Iterable[int]) -> tuple[str | None, list[str]]:
-    """(reason the run must wait or be BLOCKED, or None; notes about checks that could not be made)."""
+def check(probe: Probe, settings: GuardSettings, protected_pids: Iterable[int],
+          project: "Path | str | None" = None) -> tuple[str | None, list[str]]:
+    """(reason the run must wait or be BLOCKED, or None; notes about checks that could not be made, and about Editors outside the
+    leases that do not block). `project` is the Unity project the run opens; without it every Editor outside the leases blocks."""
     notes: list[str] = []
     reasons: list[str] = []
     if settings.orphan_editors:
@@ -464,11 +567,27 @@ def check(probe: Probe, settings: GuardSettings, protected_pids: Iterable[int]) 
         if processes is None:
             notes.append("the process list could not be read; Unity Editors outside a lease were not checked")
         else:
-            orphans = editors_outside_leases(processes, set(protected_pids) | {os.getpid()}, probe.os_name)
-            if orphans:
-                listed = "; ".join(f"pid {p.pid} ({p.command[:_COMMAND_LIMIT]})" for p in orphans[:5])
-                more = f" and {len(orphans) - 5} more" if len(orphans) > 5 else ""
+            table = {proc.pid: proc for proc in processes}
+            try:
+                key = project_key(project, probe.os_name) if project is not None else None
+            except (OSError, ValueError):  # a project path the system cannot take: every Editor outside the leases blocks
+                key = None
+            blocking: list[tuple[Proc, str]] = []
+            idle: list[Proc] = []
+            for proc in editors_outside_leases(processes, set(protected_pids) | {os.getpid()}, probe.os_name):
+                why = blocking_reason(_outermost_editor(proc, table, probe.os_name), probe.os_name, key)
+                if why is None:
+                    idle.append(proc)
+                else:
+                    blocking.append((proc, why))
+            if blocking:
+                listed = "; ".join(f"pid {p.pid}, {why} ({p.command[:_COMMAND_LIMIT]})" for p, why in blocking[:5])
+                more = f" and {len(blocking) - 5} more" if len(blocking) > 5 else ""
                 reasons.append(f"a Unity Editor runs outside any lease: {listed}{more}; stop it, or set host.json unityGuard.orphanEditors to false")
+            if idle:
+                pids = ", ".join(str(p.pid) for p in idle[:5]) + (f" and {len(idle) - 5} more" if len(idle) > 5 else "")
+                notes.append(f"Unity Editors of other projects run outside any lease (pid {pids}); they do not block this run, "
+                             "their memory counts in the free-memory check")
     if settings.min_free_memory_mib > 0:
         free = probe.free_memory_mib()
         if free is None:

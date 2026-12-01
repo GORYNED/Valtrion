@@ -280,6 +280,31 @@ class EditorSlotTests(unittest.TestCase):
     def project_resource(self):
         return lease.unity_project_resource(self.project)
 
+    def test_an_idle_editor_of_another_project_does_not_stop_the_launch(self):
+        other = self.base / "other"
+        (other / "ProjectSettings").mkdir(parents=True)
+        unity = "/x/Unity.app/Contents/MacOS/Unity"
+        found = [unityguard.Proc(4242, 1, unity, f"{unity} -projectpath {other} -batchmode -useHub")]
+
+        class Resident(unityguard.Probe):
+            os_name = "macos"
+
+            def processes(self):
+                return list(found)
+
+            def free_memory_mib(self):
+                return 1.0e6
+
+        (self.home / "host.json").write_text(json.dumps({"unityEditorSlots": 2, "unityGuard": {}}), encoding="utf-8")
+        with mock.patch.object(unityguard, "probe_factory", Resident):
+            adapter = self.adapter()
+            self.assertEqual(constants.PASS, self.launch(adapter)[1].status)
+            adapter.terminate(None, "")
+            found[:] = [unityguard.Proc(4242, 1, unity, f"{unity} -projectpath {self.project} -batchmode")]
+            outcome = self.launch(self.adapter(), "second.log")[1]
+        self.assertNotEqual(constants.PASS, outcome.status)
+        self.assertIn("holds this run's project", outcome.reason or "")
+
     def test_an_editor_outside_any_lease_stops_the_launch_and_gives_the_leases_back(self):
         editor = unityguard.Proc(4242, 1, "/x/Unity.app/Contents/MacOS/Unity", "/x/Unity.app/Contents/MacOS/Unity -batchmode")
 
