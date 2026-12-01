@@ -2,7 +2,7 @@
 
 Core (the `valtrion` Python package) and the Unity package `com.goryned.valtrion.unity` are versioned independently. The Unity changelog is in `integrations/unity/com.goryned.valtrion.unity/CHANGELOG.md`; `compat.json` lists compatible pairs.
 
-## Unreleased
+## 1.3.2 (2026-11-30)
 
 - **An idle Editor of another project no longer blocks a Unity run.** The `orphanEditors` check of `unity run`, the build stage and the Editor provider counted every Editor outside a lease on the machine, so an Editor that one working copy keeps open for screenshots (`unity projects open --batchmode --until-ready`) blocked every other working copy's test runs. Now an Editor outside a lease blocks only when it is a batch job (`-runTests` or `-executeMethod`, how a crashed run's leftover looks), holds the run's own project, or its project cannot be read (no or a relative `-projectPath`, a command line the system does not show); an idle Editor of another project is named in a note and its memory still counts in `minFreeMemoryMiB`. An Editor is still recognised by its program; the arguments only classify it. A caller that names no project (a job's `--lease unity-editor`) is blocked as before.
 
