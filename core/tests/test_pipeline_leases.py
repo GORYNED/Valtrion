@@ -337,6 +337,32 @@ class ScopedLeaseTests(unittest.TestCase):
         self.assertEqual([], [entry for entry in self.world.timeline if entry[0] == "C"])  # the blocked job built nothing
         self.assertEqual([], self.world.held())
 
+    def test_an_idle_editor_of_another_project_does_not_block_the_build_but_one_of_its_own_project_does(self):
+        unity = "/x/Unity.app/Contents/MacOS/Unity"
+        found = []
+
+        class Resident(unityguard.Probe):
+            os_name = "macos"
+
+            def processes(self):
+                return list(found)
+
+            def free_memory_mib(self):
+                return 1.0e6
+
+        (self.home / "host.json").write_text('{"unityEditorSlots": 1, "unityGuard": {}}', encoding="utf-8")
+        other = self.project("Z")
+        found[:] = [unityguard.Proc(4242, 1, unity, f"{unity} -projectpath {other} -batchmode -useHub")]
+        self.open_gates("A")
+        with mock.patch.object(unityguard, "probe_factory", Resident):
+            _, store = self.run_job("A", self.document(), lease_wait=5)
+            self.assertEqual("PASS", store.read_job()["status"], store.read_job()["reason"])
+            found[:] = [unityguard.Proc(4242, 1, unity, f"{unity} -projectpath {self.project('C')} -batchmode")]
+            _, store = self.run_job("C", self.document(), lease_wait=0)
+        self.assertEqual("BLOCKED", store.read_job()["status"])
+        self.assertIn("holds this run's project", store.read_job()["reason"])
+        self.assertEqual([], self.world.held())
+
     def test_a_build_waiting_for_an_editor_outside_any_lease_holds_the_project_but_not_the_slot(self):
         editor = unityguard.Proc(4242, 1, "/x/Unity.app/Contents/MacOS/Unity", "/x/Unity.app/Contents/MacOS/Unity -batchmode")
         held_meanwhile = []
