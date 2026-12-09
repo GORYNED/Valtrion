@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The package's test project moved to Unity 6000.7.0f1.** `UnityProject` opens in 6000.7.0f1 (was 6000.6.8f1) with Test Framework 1.9.0 (was 1.8.0, the version that Editor ships). No package code changed and the minimum Unity of the package stays `6000.6`; the Editor tests of the project (268: 267 passed, 1 ignored on Windows) passed in 6000.7.0f1. The Editor raised the project's minimum iOS version to 16.0 and upgraded its settings files.
+
 ## 1.0.0 (2026-11-18)
 
 - **Breaking: the reader and writer of the old check map are removed.** Core 1.0 has no check map, so `ChecksDocument` and the classes it uses (`ChecksPlatforms`, `ChecksArea`, `ChecksJsonKey`, `ChecksByContent`, `ChecksAssemblies`, `ChecksJsonRule`, `ChecksBlockComment`, `ChecksContentRule`, `ChecksEquivalenceRule`, `ChecksLevels`), `SchemaIds.Checks` and `Enums.Unclassified` are gone, and so are `ContractReader.Choices` and `ContractReader.StringListMap`, which only they used. `ContractSerializer` no longer reads `gdv.checks/1`. Remove any code of yours that used these types. The baseline classes (`BaselineDocument`, `ComparabilityKey`, `BaselineSource`, `BaselineMetric`) moved unchanged to `Baselines.cs` (the file kept its `.meta`). Plans, results, steps and the runtime harness are unchanged.
