@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 from typing import Callable, Sequence, TextIO
 
-from . import config, constants, core, lease, lfs, platformskip, progresswindow, supervise, testprogress, unitycache, unityguard, windowisolation
+from . import config, constants, core, lease, lfs, launcherwatch, platformskip, progresswindow, supervise, testprogress, unitycache, unityguard, windowisolation
 from .providers.unity import support
 
 DEFAULT_LEASE_WAIT_SEC = 1800.0
@@ -295,7 +295,8 @@ def run(
         probe: unityguard.Probe | None = None, guard_poll_sec: float | None = None, lifeline: int | None = None,
         lfs_materialize: bool | None = None, lfs_call: lfs.LfsCall | None = None, lfs_free: Callable[[Path], int] | None = None,
         hidden_desktop: bool | None = None, progress_window: bool | None = None,
-        prepare: Callable[[], str | None] | None = None, cache: unitycache.Plan | None = None, read_cache: bool = True) -> int:
+        prepare: Callable[[], str | None] | None = None, cache: unitycache.Plan | None = None, read_cache: bool = True,
+        watch_launcher: bool = False) -> int:
     """Run Unity with `unity_args`; returns the exit code of the final status (already printed as the last stdout line).
     `lifeline`: a file descriptor whose end of input means the caller is gone (the standard input of a command run over SSH); the run is then
     interrupted like by Ctrl+C. `lfs_materialize`: run the Git LFS preflight (None: `lfs.materialize` of host.json, default on);
@@ -306,7 +307,8 @@ def run(
     lease held, before the LFS preflight and the Editor slot (an offloaded run resets its checkout to the commit here); it returns None or
     the reason the run is `BLOCKED`. Its time does not count against the lease wait. `cache`: the result cache key of the command
     (`cache_plan`; None: no result cache); `read_cache` False (`--no-cache`) runs Unity without looking the key up or waiting for
-    another session that computes it, and still stores a passing result. An offloaded run (`prepare`) is never cached."""
+    another session that computes it, and still stores a passing result. An offloaded run (`prepare`) is never cached.
+    `watch_launcher`: on Windows, stop the run like Ctrl+C when the process that started it has ended (`launcherwatch`); not with a `lifeline`."""
     out = out or sys.stdout
     err = err or sys.stderr
     args = normalize_assembly_names(unity_args)
@@ -399,6 +401,9 @@ def run(
         if lifeline is not None:  # after the handlers: the end of the input must arrive as an `Interrupted`, not as a bare Ctrl+C
             input_watcher = threading.Thread(target=_watch_input, args=(lifeline, stop_watching, lambda text: _say(err, text)), name="valtrion-unity-input-watch", daemon=True)
             input_watcher.start()
+        if watch_launcher and lifeline is None and os.name == "nt":
+            threading.Thread(target=launcherwatch.watch, args=(stop_watching, lambda text: (_say(err, f"{text}; stopping Unity"), _thread.interrupt_main()),
+                                                               lambda text: _say(err, text)), name="valtrion-unity-launcher-watch", daemon=True).start()
         try:
             try:
                 may_hold.append(project_resource)
