@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 from typing import Callable, Sequence, TextIO
 
-from . import config, constants, core, lease, lfs, progresswindow, supervise, testprogress, unitycache, unityguard, windowisolation
+from . import config, constants, core, lease, lfs, platformskip, progresswindow, supervise, testprogress, unitycache, unityguard, windowisolation
 from .providers.unity import support
 
 DEFAULT_LEASE_WAIT_SEC = 1800.0
@@ -48,6 +48,8 @@ BLOCKED_LOG_MARKERS = (
     "license activation failed",
     "license activation error",
 )
+#: The exit code of Unity for a test run that is not clean: failed tests, and also tests that ended inconclusive.
+PLATFORM_SKIP_EXIT_CODE = 2
 #: Exit codes of a Unity batch-mode process: 0 ok, 2 tests failed, 3 the run could not start (for example a compile error).
 UNITY_EXIT_CODES = {0: constants.PASS, 2: constants.FAIL, 3: constants.FAIL}
 
@@ -104,6 +106,27 @@ def with_host_defaults(args: Sequence[str], project: Path, home: Path | None = N
         if target:
             result += ["-buildTarget", target]
     return result
+
+
+def test_run_requested(args: Sequence[str]) -> bool:
+    return any(item.lower() == "-runtests" for item in args)
+
+
+def _results_path(args: Sequence[str], project: Path) -> Path | None:
+    value = option_value(results_under_project(args, project), "-testResults")
+    return Path(value) if value else None
+
+
+def _platform_skips(results_file: Path, status: str, reason: str | None) -> tuple[str, str | None]:
+    """A run Unity ended with code 2 is a pass when its only reason is tests that the project marked as not applying to this platform
+    (`platformskip`). Anything else, or a result file that cannot be read, leaves the status as it is."""
+    text, _ = unitycache.read_result(results_file)
+    if text is None:
+        return status, reason
+    verdict = platformskip.judge(text)
+    if not verdict.ok:
+        return status, reason
+    return constants.PASS, f"{verdict.skipped} test(s) marked {platformskip.CATEGORY} were skipped on this platform"
 
 
 def _absolute(text: str) -> Path:
@@ -438,7 +461,9 @@ def run(
                 cancel = work / "cancel"
                 before = _log_state(log_file)
                 results_before = _log_state(cache.result_path) if cache is not None else None
-                test_run = any(item.lower() == "-runtests" for item in args)
+                results_file = _results_path(args, project) if test_run_requested(args) else None
+                results_state = _log_state(results_file)
+                test_run = test_run_requested(args)
                 watchdog = supervise.Watchdog(
                     timeout_sec if timeout_sec > 0 else float("inf"),
                     stall_sec if stall_sec > 0 and (log_file is not None or test_run) else float("inf"),
@@ -472,6 +497,8 @@ def run(
                 else:
                     # A log from an earlier run (Unity failed before it opened the file) says nothing about this one.
                     status, reason = classify(outcome, log_file if _log_is_new(log_file, before) else console)
+                    if status == constants.FAIL and outcome.returncode == PLATFORM_SKIP_EXIT_CODE and results_file is not None                             and _log_is_new(results_file, results_state):
+                        status, reason = _platform_skips(results_file, status, reason)
                     if lost_leases():  # Unity had already ended: its own result stands, with the note
                         reason = f"{reason}; note: {lost}" if reason else f"note: {lost}"
                 if window is not None:
