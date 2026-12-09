@@ -39,7 +39,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Sequence
 
-from . import checkout, compare, diskspace, nowindow
+from . import checkout, compare, diskspace, gitworktree, nowindow
 
 POINTER_MAX_BYTES = 1024
 POINTER_VERSION = b"version https://git-lfs.github.com/spec/v1"
@@ -411,6 +411,9 @@ def locate(project: Path, git: GitCall) -> tuple[Repository | None, str | None]:
     if code != 0:
         if not _inside_git(project):
             return None, None
+        lost = gitworktree.lost_registration(project)
+        if lost:
+            return None, lost
         return None, f"git rev-parse failed in {project}: {' '.join(error.split())[:240] or f'exit code {code}'}"
     lines = located.decode("utf-8", "surrogateescape").splitlines()
     # A git that does not know an option prints it back as a line of its own (git before 2.13: `--absolute-git-dir`).

@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Callable, Mapping, Sequence
 
-from . import artifacts, compare, core, nowindow
+from . import artifacts, compare, core, gitworktree, nowindow
 
 WORK_ROOT_ENV = "GDV_WORK_ROOT"
 GIT_TIMEOUT_SEC = 1800
@@ -511,6 +511,9 @@ def add_worktree(roots: WorkRoots, project: str, source: str, sha: str, target: 
     # The mirror has no LFS objects yet, so the smudge filter is switched off for the checkout and the objects are fetched after.
     _git(run, ["-c", "filter.lfs.smudge=", "-c", "filter.lfs.process=", "-c", "filter.lfs.required=false",
                "worktree", "add", "--detach", "--quiet", str(target), sha], mirror)
+    # `git worktree prune` runs in every mirror when any job or scratch copy is removed; a locked registration is skipped by it, so one
+    # removal cannot take the registration of a checkout that is still in use (#182). The removal of this checkout unlocks it again.
+    run(["worktree", "lock", "--reason", gitworktree.LOCK_REASON, str(target)], mirror)
     # `lfs ls-files` honours attributes at any level (nested .gitattributes, info/attributes, global); it fails when git-lfs is
     # not installed, and then the checkout has no LFS files to restore.
     code, tracked = run(["lfs", "ls-files", "--name-only"], target)
@@ -526,11 +529,41 @@ def add_worktree(roots: WorkRoots, project: str, source: str, sha: str, target: 
     return target
 
 
-def prune_mirrors(roots: WorkRoots, run: Runner = run_git) -> None:
+PRUNE_LOG = "prune.log"
+PRUNE_LOG_MAX_BYTES = 256 * 1024
+
+
+def prune_mirrors(roots: WorkRoots, run: Runner = run_git, caller: str = "") -> None:
+    """`git worktree prune` in every mirror of the work root: it forgets the registrations of checkouts that are gone. A registration
+    that Valtrion locked (every one it adds) is skipped, so a checkout in use keeps its own. What a prune removed is written to
+    `prune.log` in the work root with `caller`, so a lost registration can be traced to the call that took it."""
     if not roots.mirrors.is_dir():
         return
     for mirror in sorted(roots.mirrors.glob("*.git")):
-        run(["worktree", "prune"], mirror)
+        for name in gitworktree.release_orphans(mirror):
+            _prune_note(roots, caller, mirror, f"unlocked the registration {name}: its checkout is gone")
+        code, output = run(["worktree", "prune", "--verbose"], mirror)
+        lines = " | ".join(line.strip() for line in output.splitlines() if line.strip())[:600]
+        if code != 0:
+            _prune_note(roots, caller, mirror, f"failed with exit code {code}: {lines}")
+        elif lines:
+            _prune_note(roots, caller, mirror, lines)
+
+
+def _prune_note(roots: WorkRoots, caller: str, mirror: Path, text: str) -> None:
+    """One line of `prune.log` (best effort: a log that cannot be written never stops a cleanup). The log keeps its newest half when
+    it grows past `PRUNE_LOG_MAX_BYTES`."""
+    path = roots.root / PRUNE_LOG
+    line = f"{core.utc_now()} {caller or 'unknown'} {mirror.name}: {text}\n"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.is_file() and path.stat().st_size > PRUNE_LOG_MAX_BYTES:
+            kept = path.read_bytes()[-PRUNE_LOG_MAX_BYTES // 2:]
+            path.write_bytes(kept[kept.find(b"\n") + 1:])
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(line)
+    except OSError:
+        pass
 
 
 # -- cleanup ----------------------------------------------------------------------------------------------------------------
@@ -554,8 +587,10 @@ def cleanup_job(roots: WorkRoots, job_id: str, run: Runner = run_git, inbox: str
         return removed
     if not _inside_jobs(roots, dirs.base):
         raise WorkRootError(f"{dirs.base} is not inside the work root's jobs folder")
+    registration = gitworktree.registration_of(dirs.checkout)
     artifacts._remove(dirs.base)
-    prune_mirrors(roots, run)
+    gitworktree.unlock(registration)  # only now: a removal that failed above keeps the lock with the files
+    prune_mirrors(roots, run, f"cleanup of job {job_id}")
     return [*removed, str(dirs.base)]
 
 
@@ -588,10 +623,12 @@ def sweep(roots: WorkRoots, active_jobs: Sequence[str], max_age_sec: float = STA
         if newest_mtime(folder) > cutoff:
             continue
         if not dry_run:
+            registration = gitworktree.registration_of(folder / "checkout")
             artifacts._remove(folder)
+            gitworktree.unlock(registration)
         removed.append(str(folder))
     if removed and not dry_run:
-        prune_mirrors(roots, run)
+        prune_mirrors(roots, run, "sweep of the work root")
     removed.extend(_sweep_launchd_files(roots, active, cutoff, dry_run))
     removed.extend(_sweep_tools(roots, active, cutoff, dry_run))
     return removed

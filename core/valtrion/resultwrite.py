@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 from typing import Any, Sequence
 
-from . import compare, constants, core
+from . import compare, constants, core, gitworktree
 from .gitstate import read_state
 from .schema import UnreadableInput, Validator, validate_document
 
@@ -33,7 +33,8 @@ class WriteRefused(Exception):
 def repository_root(start: Path) -> Path:
     code, output = compare.run_git(start, ["rev-parse", "--show-toplevel"])
     if code != 0:
-        raise UnreadableInput(f"{start} is not inside a git repository: {output}")
+        lost = gitworktree.lost_registration(start)
+        raise UnreadableInput(f"{start} is not inside a git repository: {lost or output}")
     return Path(output.strip())
 
 
