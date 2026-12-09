@@ -5,7 +5,7 @@
   "requires": {
     "platforms": ["ios"],
     "capabilities": ["camera.120fps"],
-    "profile": "Internal",
+    "profile": "Development",
     "evidence": ["physical"]
   },
   "dataPolicy": "devdata",

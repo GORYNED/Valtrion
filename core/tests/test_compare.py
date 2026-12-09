@@ -16,7 +16,7 @@ def result(samples, **overrides):
     document["status"], document["reason"] = "PASS", None
     document["layers"] = {"scenario": "PASS"}
     document["target"].update({"deviceClass": "ipad-a14", "osMajor": 27, "evidence": "physical"})
-    document["candidate"].update({"profile": "Internal", "unity": "6000.6.7f1", "dirty": False, "sha": SHA})
+    document["candidate"].update({"profile": "Development", "unity": "6000.6.7f1", "dirty": False, "sha": SHA})
     document["plan"] = {"id": "perf.open", "sha256": "a" * 64}
     document["metrics"] = [{"name": "openMs", "unit": "ms", "samples": list(samples), "stats": compare.compute_stats(samples)}]
     document.update(overrides)
@@ -376,7 +376,7 @@ class PromotionTests(unittest.TestCase):
         third = self.promote(self.keyed(profile="Release"))
         self.assertEqual(3, len({first, second, third}), "no promotion overwrites another key's baseline")
         self.assertEqual(self.baselines / "perf.open" / "ipad-a14.json", first, "the first keeps the documented file name")
-        for path, os_major, profile in ((first, 27, "Internal"), (second, 26, "Internal"), (third, 27, "Release")):
+        for path, os_major, profile in ((first, 27, "Development"), (second, 26, "Development"), (third, 27, "Release")):
             written = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual((os_major, profile), (written["key"]["osMajor"], written["key"]["buildProfile"]))
             comparison, shown = compare.compare_against_folders(self.keyed(os_major, profile=profile), plan(), [self.baselines])
@@ -409,7 +409,7 @@ class PromotionTests(unittest.TestCase):
             comparison, shown = compare.compare_against_folders(document, plan(), [self.baselines])
             self.assertEqual(("PASS", str(path)), (comparison.verdict, shown), comparison.details)
 
-    def keyed(self, osMajor=27, profile="Internal"):
+    def keyed(self, osMajor=27, profile="Development"):
         document = result(BASE)
         document["target"]["osMajor"] = osMajor
         document["candidate"]["profile"] = profile

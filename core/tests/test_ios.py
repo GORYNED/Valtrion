@@ -119,14 +119,14 @@ class IosTests(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {ios.UNITY_EDITORS_ENV: str(self.editors), core.HOME_ENV: str(self.home)})
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.write_profiles({"executeMethod": "My.Build.IosBuild.Internal", "buildProfile": "Assets/Internal.asset",
+        self.write_profiles({"executeMethod": "My.Build.IosBuild.Development", "buildProfile": "Assets/Development.asset",
                              "configuration": "ReleaseForRunning"})
         self.recorder = Recorder()
         self.recorder.answers["launchctl"] = result(output="Aqua\n")
         self.adapter = ios.IosAdapter(run=self.recorder, os_name="macos", home=self.home, sleep=lambda _: None)
         self.out = base / "job" / "build"
 
-    def write_profiles(self, entry, profile="Internal"):
+    def write_profiles(self, entry, profile="Development"):
         (self.project / Path("tools") / "valtrion" / "profiles.json").write_text(json.dumps({"profiles": {profile: {"ios": entry}}}), encoding="utf-8")
 
     # -- discovery ---------------------------------------------------------------------------------------------------------
@@ -209,14 +209,14 @@ class IosTests(unittest.TestCase):
     def test_a_good_build_exports_then_builds_for_the_discovered_device_and_returns_the_app(self):
         self.recorder.answers["unity"] = self.make_export
         self.recorder.answers["xcodebuild"] = self.make_app
-        outcome = self.adapter.build(self.project, "Internal", self.out)
+        outcome = self.adapter.build(self.project, "Development", self.out)
         self.assertEqual(constants.PASS, outcome.status, outcome.reason)
         self.assertEqual("Game.app", outcome.artifacts[0].name)
         self.assertEqual({"layer.export": "PASS", "layer.nativeBuild": "PASS", "layer.sign": "PASS", "xcodebuild.container": "project",
                           ios.BUILD_TARGET_DETAIL: "unverified"}, dict(outcome.details))
         unity = self.recorder.named("unity")[0]
         self.assertIn("-activeBuildProfile", unity["argv"])
-        self.assertIn("My.Build.IosBuild.Internal", unity["argv"])
+        self.assertIn("My.Build.IosBuild.Development", unity["argv"])
         export = unity["argv"][unity["argv"].index("-gdv-export-path") + 1]
         self.assertEqual(export, unity["argv"][unity["argv"].index("-buildOutput") + 1])
         xcode = self.recorder.named("xcodebuild")[0]
@@ -233,7 +233,7 @@ class IosTests(unittest.TestCase):
     def test_the_unity_export_passes_build_target_ios_by_default_and_once(self):
         self.recorder.answers["unity"] = self.export_with_log("Targeting platform: iOS")
         self.recorder.answers["xcodebuild"] = self.make_app
-        outcome = self.adapter.build(self.project, "Internal", self.out)
+        outcome = self.adapter.build(self.project, "Development", self.out)
         self.assertEqual(constants.PASS, outcome.status, outcome.reason)
         argv = self.recorder.named("unity")[0]["argv"]
         self.assertEqual(["-buildTarget", "iOS"], argv[argv.index("-buildTarget"):argv.index("-buildTarget") + 2])
@@ -242,11 +242,11 @@ class IosTests(unittest.TestCase):
         self.assertEqual("iOS", dict(outcome.details)[ios.BUILD_TARGET_DETAIL])
 
     def test_a_profile_build_target_wins_and_is_not_duplicated(self):
-        self.write_profiles({"executeMethod": "My.Build.IosBuild.Internal", "configuration": "ReleaseForRunning",
+        self.write_profiles({"executeMethod": "My.Build.IosBuild.Development", "configuration": "ReleaseForRunning",
                              "unityArgs": ["-buildTarget", "iOS", "-gdvX", "1"]})
         self.recorder.answers["unity"] = self.make_export
         self.recorder.answers["xcodebuild"] = self.make_app
-        self.assertTrue(self.adapter.build(self.project, "Internal", self.out).ok)
+        self.assertTrue(self.adapter.build(self.project, "Development", self.out).ok)
         argv = self.recorder.named("unity")[0]["argv"]
         self.assertEqual(1, argv.count("-buildTarget"))
         self.assertEqual(["-buildTarget", "iOS", "-gdvX", "1"], argv[-4:])
@@ -254,15 +254,15 @@ class IosTests(unittest.TestCase):
     def test_a_profile_build_target_that_is_not_ios_is_blocked_before_unity_starts(self):
         for unity_args in (["-buildTarget", "Android"], ["-buildTarget"]):
             with self.subTest(unity_args=unity_args):
-                self.write_profiles({"executeMethod": "My.Build.IosBuild.Internal", "unityArgs": unity_args})
-                outcome = self.adapter.build(self.project, "Internal", self.out)
+                self.write_profiles({"executeMethod": "My.Build.IosBuild.Development", "unityArgs": unity_args})
+                outcome = self.adapter.build(self.project, "Development", self.out)
                 self.assertEqual(constants.BLOCKED, outcome.status)
                 self.assertIn("-buildTarget", outcome.reason)
                 self.assertEqual([], self.recorder.named("unity"))
 
     def test_an_editor_log_that_names_another_active_build_target_fails_the_export(self):
         self.recorder.answers["unity"] = self.export_with_log("Targeting platform: Android")
-        outcome = self.adapter.build(self.project, "Internal", self.out)
+        outcome = self.adapter.build(self.project, "Development", self.out)
         self.assertEqual(constants.FAIL, outcome.status)
         self.assertIn("active build target was Android, not iOS", outcome.reason)
         self.assertEqual("FAIL", dict(outcome.details)["layer.export"])
@@ -280,10 +280,10 @@ class IosTests(unittest.TestCase):
         self.write_profiles({"executeMethod": "M", "configuration": "ReleaseForRunning", "unityArgs": ["-buildtarget", "IOS"]})
         self.recorder.answers["unity"] = self.make_export
         self.recorder.answers["xcodebuild"] = self.make_app
-        self.assertTrue(self.adapter.build(self.project, "Internal", self.out).ok)
+        self.assertTrue(self.adapter.build(self.project, "Development", self.out).ok)
         self.assertEqual(1, [a.lower() for a in self.recorder.named("unity")[0]["argv"]].count("-buildtarget"))
         self.write_profiles({"executeMethod": "M", "unityArgs": ["-buildTarget", "iOS", "-buildTarget", "Android"]})
-        self.assertEqual(constants.BLOCKED, self.adapter.build(self.project, "Internal", self.out).status)
+        self.assertEqual(constants.BLOCKED, self.adapter.build(self.project, "Development", self.out).status)
 
     def test_the_last_target_line_of_the_log_counts_and_only_at_the_start_of_a_line(self):
         self.assertEqual("iOS", ios.active_build_target("Targeting platform: Android\nTargeting platform: iOS\n"))
@@ -293,7 +293,7 @@ class IosTests(unittest.TestCase):
     def test_an_editor_log_without_a_target_line_is_reported_unverified_not_failed(self):
         self.recorder.answers["unity"] = self.make_export
         self.recorder.answers["xcodebuild"] = self.make_app
-        outcome = self.adapter.build(self.project, "Internal", self.out)
+        outcome = self.adapter.build(self.project, "Development", self.out)
         self.assertEqual(constants.PASS, outcome.status, outcome.reason)
         self.assertEqual("unverified", dict(outcome.details)[ios.BUILD_TARGET_DETAIL])
 
@@ -308,7 +308,7 @@ class IosTests(unittest.TestCase):
                                              encoding="utf-8")
         self.recorder.answers["unity"] = self.make_export
         self.recorder.answers["xcodebuild"] = self.make_app
-        self.assertTrue(self.adapter.build(self.project, "Internal", self.out).ok)
+        self.assertTrue(self.adapter.build(self.project, "Development", self.out).ok)
         argv = self.recorder.named("unity")[0]["argv"]
         start = argv.index("-EnableCacheServer")
         self.assertEqual(["-EnableCacheServer", "-cacheServerEndpoint", "127.0.0.1:10080", "-cacheServerNamespacePrefix", "Game",
@@ -321,7 +321,7 @@ class IosTests(unittest.TestCase):
 
     def incremental_build(self, plan):
         self.adapter.bind_incremental(plan, "unity-project:abc")
-        return self.adapter.build(self.project, "Internal", self.out)
+        return self.adapter.build(self.project, "Development", self.out)
 
     def test_the_second_build_exports_with_append_into_the_same_folder_and_reuses_derived_data(self):
         self.recorder.answers["unity"] = self.make_export
@@ -391,7 +391,7 @@ class IosTests(unittest.TestCase):
         self.recorder.answers["xcodebuild"] = self.make_app
         self.adapter.bind_incremental(self.incremental_plan())
         self.adapter.bind_incremental(None)
-        outcome = self.adapter.build(self.project, "Internal", self.out)
+        outcome = self.adapter.build(self.project, "Development", self.out)
         self.assertNotIn(ios.INCREMENTAL_DETAIL, outcome.details)
         xcode = self.recorder.named("xcodebuild")[0]["argv"]
         self.assertEqual(str(self.out / "DerivedData"), xcode[xcode.index("-derivedDataPath") + 1])
@@ -399,7 +399,7 @@ class IosTests(unittest.TestCase):
     def test_an_export_without_a_workspace_is_built_with_project(self):
         self.recorder.answers["unity"] = self.make_export
         self.recorder.answers["xcodebuild"] = self.make_app
-        outcome = self.adapter.build(self.project, "Internal", self.out)
+        outcome = self.adapter.build(self.project, "Development", self.out)
         self.assertEqual(constants.PASS, outcome.status, outcome.reason)
         argv = self.recorder.named("xcodebuild")[0]["argv"]
         self.assertNotIn("-workspace", argv)
@@ -414,7 +414,7 @@ class IosTests(unittest.TestCase):
             return result()
         self.recorder.answers["unity"] = make_pods_export
         self.recorder.answers["xcodebuild"] = self.make_app
-        outcome = self.adapter.build(self.project, "Internal", self.out)
+        outcome = self.adapter.build(self.project, "Development", self.out)
         self.assertEqual(constants.PASS, outcome.status, outcome.reason)
         self.assertEqual("workspace", outcome.details["xcodebuild.container"])
         xcode = self.recorder.named("xcodebuild")[0]
@@ -432,7 +432,7 @@ class IosTests(unittest.TestCase):
         self.recorder.answers["xcodebuild"] = self.make_app
         self.write_profiles({"executeMethod": "M.B", "exportTimeoutSec": 1800, "buildTimeoutSec": 2400, "stallSec": 300,
                              "configuration": "ReleaseForRunning"})
-        self.adapter.build(self.project, "Internal", self.out)
+        self.adapter.build(self.project, "Development", self.out)
         unity = self.recorder.named("unity")[0]
         self.assertEqual((1800, 300), (unity["timeout"], unity["stall"]))
         self.assertEqual(self.out.parent / "build-logs" / "unity-export.log", unity["options"]["progress_files"][0],
@@ -448,14 +448,14 @@ class IosTests(unittest.TestCase):
         self.recorder.answers["UnityStub"] = self.make_export
         self.recorder.answers["xcodebuild"] = self.make_app
         self.write_profiles({"executeMethod": "M.B", "unityPath": str(stub), "configuration": "ReleaseForRunning"})
-        self.assertEqual(constants.PASS, self.adapter.build(self.project, "Internal", self.out).status)
+        self.assertEqual(constants.PASS, self.adapter.build(self.project, "Development", self.out).status)
         self.assertEqual(str(stub), self.recorder.named("UnityStub")[0]["argv"][0])
         self.write_profiles({"executeMethod": "M.B", "unityPath": str(self.work / "nope")})
-        self.assertEqual(constants.BLOCKED, self.adapter.build(self.project, "Internal", self.out).status)
+        self.assertEqual(constants.BLOCKED, self.adapter.build(self.project, "Development", self.out).status)
 
     def test_a_hung_export_is_a_stall_and_xcodebuild_never_runs(self):
         self.recorder.answers["unity"] = result(constants.STALL, "", None, "no progress for 600.0 s")
-        outcome = self.adapter.build(self.project, "Internal", self.out)
+        outcome = self.adapter.build(self.project, "Development", self.out)
         self.assertEqual(constants.STALL, outcome.status)
         self.assertEqual("STALL", outcome.details["layer.export"])
         self.assertEqual([], self.recorder.named("xcodebuild"))
@@ -463,7 +463,7 @@ class IosTests(unittest.TestCase):
     def test_a_failed_xcodebuild_fails_the_native_build_and_returns_no_artifact(self):
         self.recorder.answers["unity"] = self.make_export
         self.recorder.answers["xcodebuild"] = result(constants.FAIL, "error: Build input file cannot be found", 65, "exit code 65")
-        outcome = self.adapter.build(self.project, "Internal", self.out)
+        outcome = self.adapter.build(self.project, "Development", self.out)
         self.assertEqual(constants.FAIL, outcome.status)
         self.assertEqual((), outcome.artifacts, "XCODE EXIT 65 must not leave an app for install")
         self.assertEqual("FAIL", outcome.details["layer.nativeBuild"])
@@ -471,20 +471,20 @@ class IosTests(unittest.TestCase):
 
     def test_a_success_exit_without_an_app_is_still_a_failure(self):
         self.recorder.answers["unity"] = self.make_export
-        outcome = self.adapter.build(self.project, "Internal", self.out)
+        outcome = self.adapter.build(self.project, "Development", self.out)
         self.assertEqual(constants.FAIL, outcome.status)
         self.assertIn("no .app", outcome.reason)
 
     def test_a_signing_failure_needs_the_owner(self):
         self.recorder.answers["unity"] = self.make_export
         self.recorder.answers["xcodebuild"] = result(constants.FAIL, "CodeSign failed: errSecInternalComponent", 65, "exit code 65")
-        outcome = self.adapter.build(self.project, "Internal", self.out)
+        outcome = self.adapter.build(self.project, "Development", self.out)
         self.assertEqual(constants.NEEDS_PERMISSION, outcome.status)
         self.assertEqual("FAIL", outcome.details["layer.sign"])
 
     def test_a_build_outside_the_gui_session_is_blocked_before_unity_starts(self):
         self.recorder.answers["launchctl"] = result(output="Background\n")
-        outcome = self.adapter.build(self.project, "Internal", self.out)
+        outcome = self.adapter.build(self.project, "Development", self.out)
         self.assertEqual(constants.BLOCKED, outcome.status)
         self.assertIn("gui", outcome.reason)
         self.assertEqual([], self.recorder.named("unity"))
@@ -495,7 +495,7 @@ class IosTests(unittest.TestCase):
         with mock.patch.dict(os.environ, environment):
             if domain is None:
                 os.environ.pop(core.JOB_DOMAIN_ENV, None)
-            return self.adapter.build(self.project, "Internal", self.out).reason
+            return self.adapter.build(self.project, "Development", self.out).reason
 
     def test_the_gui_session_message_names_a_foreground_job(self):
         for domain in (None, ""):
@@ -525,17 +525,17 @@ class IosTests(unittest.TestCase):
 
     def test_missing_or_unknown_profile_settings_are_blocked_with_the_file_named(self):
         (self.project / Path("tools") / "valtrion" / "profiles.json").unlink()
-        outcome = self.adapter.build(self.project, "Internal", self.out)
+        outcome = self.adapter.build(self.project, "Development", self.out)
         self.assertEqual(constants.BLOCKED, outcome.status)
         self.assertIn(str(Path("tools") / "valtrion" / "profiles.json"), outcome.reason)
         self.write_profiles({"executeMethod": "M.B", "bogus": 1})
-        self.assertIn("unknown keys", self.adapter.build(self.project, "Internal", self.out).reason)
+        self.assertIn("unknown keys", self.adapter.build(self.project, "Development", self.out).reason)
         self.write_profiles({"executeMethod": "M.B"}, profile="Other")
-        self.assertIn("no profiles.Internal.ios", self.adapter.build(self.project, "Internal", self.out).reason)
+        self.assertIn("no profiles.Development.ios", self.adapter.build(self.project, "Development", self.out).reason)
 
     def test_an_export_path_must_stay_inside_the_project_and_is_reported_temporary(self):
         self.write_profiles({"executeMethod": "M.B", "exportPath": "../outside"})
-        self.assertEqual(constants.BLOCKED, self.adapter.build(self.project, "Internal", self.out).status)
+        self.assertEqual(constants.BLOCKED, self.adapter.build(self.project, "Development", self.out).status)
         (self.project / "Builds").mkdir()
         self.write_profiles({"executeMethod": "M.B", "exportPath": "Builds/iOS", "configuration": "ReleaseForRunning"})
 
@@ -545,20 +545,20 @@ class IosTests(unittest.TestCase):
 
         self.recorder.answers["unity"] = export
         self.recorder.answers["xcodebuild"] = self.make_app
-        outcome = self.adapter.build(self.project, "Internal", self.out)
+        outcome = self.adapter.build(self.project, "Development", self.out)
         self.assertEqual(constants.PASS, outcome.status, outcome.reason)
         self.assertEqual(str((self.project / "Builds" / "iOS").resolve()), outcome.details["temp.export"])
 
     def test_an_export_path_in_a_protected_or_existing_folder_is_refused_and_never_listed_temporary(self):
         for bad in ("Assets", "Assets/Sub", "ProjectSettings", "Packages", ".git", "validation/device"):
             self.write_profiles({"executeMethod": "M.B", "exportPath": bad})
-            outcome = self.adapter.build(self.project, "Internal", self.out)
+            outcome = self.adapter.build(self.project, "Development", self.out)
             self.assertEqual(constants.BLOCKED, outcome.status, bad)
             self.assertNotIn("temp.export", outcome.details)
         (self.project / "Builds" / "iOS").mkdir(parents=True)
         (self.project / "Builds" / "iOS" / "hand-edited.txt").write_text("keep", encoding="utf-8")
         self.write_profiles({"executeMethod": "M.B", "exportPath": "Builds/iOS"})
-        outcome = self.adapter.build(self.project, "Internal", self.out)
+        outcome = self.adapter.build(self.project, "Development", self.out)
         self.assertEqual(constants.BLOCKED, outcome.status)
         self.assertIn("already exists", outcome.reason)
         self.assertNotIn("temp.export", outcome.details, "a folder this run did not create is never removed")
@@ -574,25 +574,25 @@ class IosTests(unittest.TestCase):
             {"identifier": "Z", "hardwareProperties": {"udid": "00008999-ZZZZ", "productType": "iPad13,19", "reality": "physical", "platform": "iOS"},
              "deviceProperties": {"osVersionNumber": "27.2"}, "connectionProperties": {"tunnelState": "connected", "pairingState": "paired"}}]}}
         self.adapter.bind_device(DeviceInfo("ios:00008999-ZZZZ", "ios", "ipad-a14", "physical"))
-        self.assertEqual(constants.PASS, self.adapter.build(self.project, "Internal", self.out).status)
+        self.assertEqual(constants.PASS, self.adapter.build(self.project, "Development", self.out).status)
         argv = self.recorder.named("xcodebuild")[0]["argv"]
         self.assertIn("GCC_ENABLE_OBJC_EXCEPTIONS=YES", argv)
         self.assertIn("platform=iOS,id=00008999-ZZZZ", argv, "signs for the leased device, not the first attached one")
         self.write_profiles({"executeMethod": "M.B", "xcodebuildSettings": {"lower": "x"}})
-        self.assertEqual(constants.BLOCKED, self.adapter.build(self.project, "Internal", self.out).status)
+        self.assertEqual(constants.BLOCKED, self.adapter.build(self.project, "Development", self.out).status)
 
     def test_the_whole_build_is_capped_and_every_tool_call_gets_the_remaining_time(self):
         self.write_profiles({"executeMethod": "M.B", "configuration": "ReleaseForRunning", "exportTimeoutSec": 50000, "buildTimeoutSec": 50000})
         self.recorder.answers["unity"] = self.make_export
         self.recorder.answers["xcodebuild"] = self.make_app
-        self.adapter.build(self.project, "Internal", self.out)
+        self.adapter.build(self.project, "Development", self.out)
         for call in (self.recorder.named("unity")[0], self.recorder.named("xcodebuild")[0]):
             self.assertLessEqual(call["timeout"], ios.MAX_BUILD_SEC)
 
     def test_a_locked_device_during_the_native_build_needs_the_owner(self):
         self.recorder.answers["unity"] = self.make_export
         self.recorder.answers["xcodebuild"] = result(constants.FAIL, "error: Device is locked. Unlock the device", 70, "exit code 70")
-        outcome = self.adapter.build(self.project, "Internal", self.out)
+        outcome = self.adapter.build(self.project, "Development", self.out)
         self.assertEqual(constants.NEEDS_PERMISSION, outcome.status)
         self.assertIn("unlock", outcome.reason)
 
@@ -634,7 +634,7 @@ class IosTests(unittest.TestCase):
     def test_export_path_case_and_missing_parent_and_immediate_registration(self):
         for bad in ("assets/Gen", "PROJECTSETTINGS/x"):
             self.write_profiles({"executeMethod": "M.B", "exportPath": bad})
-            self.assertEqual(constants.BLOCKED, self.adapter.build(self.project, "Internal", self.out).status, bad)
+            self.assertEqual(constants.BLOCKED, self.adapter.build(self.project, "Development", self.out).status, bad)
         self.assertFalse((self.project / "assets" / "Gen").exists())
         registered = []
         self.write_profiles({"executeMethod": "M.B", "exportPath": "Builds/iOS", "configuration": "ReleaseForRunning"})
@@ -647,13 +647,13 @@ class IosTests(unittest.TestCase):
             return result(constants.TIMEOUT, "", None, "no result within the timeout")
 
         self.recorder.answers["unity"] = hung
-        self.assertEqual(constants.TIMEOUT, self.adapter.build(self.project, "Internal", self.out).status)
+        self.assertEqual(constants.TIMEOUT, self.adapter.build(self.project, "Development", self.out).status)
         self.assertEqual(1, len(registered))
 
     def test_an_export_parent_that_is_not_a_folder_or_cannot_be_created_is_blocked_and_leaves_nothing(self):
         (self.project / "Builds").write_text("a file", encoding="utf-8")
         self.write_profiles({"executeMethod": "M.B", "exportPath": "Builds/iOS"})
-        outcome = self.adapter.build(self.project, "Internal", self.out)
+        outcome = self.adapter.build(self.project, "Development", self.out)
         self.assertEqual(constants.BLOCKED, outcome.status)
         self.assertIn("is not a folder", outcome.reason)
         self.assertNotIn("temp.export", outcome.details)
@@ -666,7 +666,7 @@ class IosTests(unittest.TestCase):
             return real_mkdir(path, *args, **kwargs)
 
         with mock.patch.object(Path, "mkdir", failing):
-            outcome = self.adapter.build(self.project, "Internal", self.out)
+            outcome = self.adapter.build(self.project, "Development", self.out)
         self.assertEqual(constants.BLOCKED, outcome.status)
         self.assertIn("cannot create exportPath", outcome.reason)
         self.assertFalse((self.project / "Out").exists(), "the folders created before the failure are removed again")
@@ -681,7 +681,7 @@ class IosTests(unittest.TestCase):
 
         self.recorder.answers["unity"] = export
         self.recorder.answers["xcodebuild"] = self.make_app
-        outcome = self.adapter.build(self.project, "Internal", self.out)
+        outcome = self.adapter.build(self.project, "Development", self.out)
         self.assertEqual(constants.PASS, outcome.status, outcome.reason)
         self.assertEqual(str((self.project / "Builds").resolve()), outcome.details["temp.export"],
                          "the topmost created folder is removed, so no empty Builds/deeper is left behind")
@@ -694,14 +694,14 @@ class IosTests(unittest.TestCase):
 
         self.recorder.answers["unity"] = export2
         self.assertEqual(str((self.project / "Builds2" / "iOS").resolve()),
-                         self.adapter.build(self.project, "Internal", self.out.parent.parent / "job2" / "build").details["temp.export"])
+                         self.adapter.build(self.project, "Development", self.out.parent.parent / "job2" / "build").details["temp.export"])
 
     def test_the_stage_timeout_caps_the_whole_build(self):
         self.recorder.answers["unity"] = self.make_export
         self.recorder.answers["xcodebuild"] = self.make_app
         self.adapter.bind_build_budget(600)
         self.write_profiles({"executeMethod": "M.B", "configuration": "ReleaseForRunning", "exportTimeoutSec": 5000})
-        self.adapter.build(self.project, "Internal", self.out)
+        self.adapter.build(self.project, "Development", self.out)
         self.assertLessEqual(self.recorder.named("unity")[0]["timeout"], 540)
         self.assertLessEqual(self.recorder.named("xcodebuild")[0]["timeout"], 540)
 
@@ -718,7 +718,7 @@ class IosTests(unittest.TestCase):
         self.recorder.answers["unity"] = self.make_export
         self.recorder.answers["xcodebuild"] = self.make_app
         self.adapter.bind_build_budget(30)
-        self.adapter.build(self.project, "Internal", self.out)
+        self.adapter.build(self.project, "Development", self.out)
         self.assertLessEqual(self.recorder.named("unity")[0]["timeout"], 30)
 
     def test_terminate_waits_for_a_slow_process_to_leave_the_list(self):
@@ -744,7 +744,7 @@ class IosTests(unittest.TestCase):
     def test_no_connected_physical_device_blocks_the_build_for_device_destination(self):
         self.recorder.answers["unity"] = self.make_export
         self.recorder.json["list devices"] = {"result": {"devices": []}}
-        outcome = self.adapter.build(self.project, "Internal", self.out)
+        outcome = self.adapter.build(self.project, "Development", self.out)
         self.assertEqual(constants.BLOCKED, outcome.status)
         self.assertEqual([], self.recorder.named("xcodebuild"))
 
@@ -868,7 +868,7 @@ class IosTests(unittest.TestCase):
         windows = ios.IosAdapter(run=self.recorder, os_name="windows")
         capabilities = windows.probe()
         self.assertIn("macOS host", capabilities.blocked["ios"])
-        self.assertEqual(constants.BLOCKED, windows.build(self.project, "Internal", self.out).status)
+        self.assertEqual(constants.BLOCKED, windows.build(self.project, "Development", self.out).status)
 
     def test_the_adapter_registers_itself_and_uses_the_gui_domain_without_its_own_slot_count(self):
         self.assertIn("ios", providers.platforms())

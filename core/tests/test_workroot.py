@@ -432,7 +432,7 @@ class LfsCheckoutTests(unittest.TestCase):
 
             def fake(argv, cwd=None):
                 calls.append(list(argv))
-                if argv[:1] == ["worktree"] or argv[:6] == ["-c", "filter.lfs.smudge=", "-c", "filter.lfs.process=", "-c", "filter.lfs.required=false"]:
+                if "worktree" in argv and "add" in argv:
                     checkout = Path(argv[-2])
                     checkout.mkdir(parents=True)
                 if argv[:2] == ["lfs", "ls-files"]:  # rules in a nested .gitattributes are found too: no root file exists here
@@ -454,7 +454,7 @@ class LfsCheckoutTests(unittest.TestCase):
 
                 def fake(argv, cwd=None, listing=listing):
                     calls.append(list(argv))
-                    if "worktree" in argv:
+                    if "worktree" in argv and "add" in argv:
                         Path(argv[-2]).mkdir(parents=True)
                     if argv[:1] == ["grep"]:
                         return 1, ""  # no tracked .gitattributes mentions LFS
@@ -468,7 +468,7 @@ class LfsCheckoutTests(unittest.TestCase):
             roots = workroot.WorkRoots(Path(folder) / "work")
 
             def fake(argv, cwd=None):
-                if "worktree" in argv:
+                if "worktree" in argv and "add" in argv:
                     Path(argv[-2]).mkdir(parents=True)
                 if argv[:2] == ["lfs", "ls-files"]:
                     return 1, "git: 'lfs' is not a git command"

@@ -3,7 +3,7 @@
   "runId": "20261105T0910Z-p1-7c46db7",
   "status": "PASS",
   "reason": null,
-  "candidate": { "repo": "ExampleApp", "sha": "0123456789abcdef0123456789abcdef01234567", "profile": "Internal", "unity": "6000.6.7f1", "dirty": false },
+  "candidate": { "repo": "ExampleApp", "sha": "0123456789abcdef0123456789abcdef01234567", "profile": "Development", "unity": "6000.6.7f1", "dirty": false },
   "target": { "platform": "android", "deviceClass": "phone-mid", "osMajor": 15, "evidence": "physical" },
   "host": { "id": "win-build", "transport": "local", "selectedBy": "local" },
   "plan": { "id": "example.smoke.open", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },

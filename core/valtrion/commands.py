@@ -1161,7 +1161,7 @@ def _pipeline(arguments: argparse.Namespace) -> int:
 def _configure_build(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--repo", required=True)
     parser.add_argument("--sha", help="full commit under test; must be the commit that is checked out (default: the checkout's commit)")
-    parser.add_argument("--profile", default="Internal")
+    parser.add_argument("--profile", default="Development")
     parser.add_argument("--platform", "--target", dest="platform", required=True, choices=("ios", "android", "windows", "macos", "editor"))
     parser.add_argument("--device-class", help="iOS signs for one device: the class to build for")
     parser.add_argument("--device-id", help="iOS signs for one device: the device to build for")
@@ -1242,8 +1242,10 @@ def _configure_run(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("plan", type=Path, help="a gdv.plan/1 file")
     parser.add_argument("--repo", required=True)
     parser.add_argument("--sha", required=True, help="full commit sha under test")
-    parser.add_argument("--profile", default="Internal")
-    parser.add_argument("--app", required=True, help="application id to launch on the device")
+    parser.add_argument("--profile", default="Development")
+    parser.add_argument("--app", default="@project.bundleId",
+                        help="application id to launch on the device (default: the id the Unity project builds with, for iOS, Android and macOS; "
+                             "for the editor platform the test assembly)")
     parser.add_argument("--device-class")
     parser.add_argument("--device-id")
     parser.add_argument("--platform", "--target", dest="platform", choices=("ios", "android", "windows", "macos", "editor"),
@@ -1643,6 +1645,9 @@ def _configure_unity(parser: argparse.ArgumentParser) -> None:
     run.add_argument("--rerun-failed", metavar="RESULTS.xml", default=None,
                      help="run only the tests that failed in this NUnit 3 result file of an earlier run: -testFilter is set to their exact names "
                           "(not combined with a -testFilter of your own); nothing failed: nothing runs, STATUS NOTHING_TO_RUN, exit 4")
+    run.add_argument("--watch-launcher", action=argparse.BooleanOptionalAction, default=True,
+                     help="Windows only: stop Unity and give the leases back when the process that started this command has ended, "
+                          "which a launcher that is killed (not asked to stop) never tells it (default: on; use --no-watch-launcher for a run that must outlive its shell)")
     run.add_argument(STOP_ON_STDIN_EOF, action="store_true", help=argparse.SUPPRESS)  # added by a caller that keeps this command's input open
     placement = run.add_mutually_exclusive_group()
     placement.add_argument("--offload", action="store_true",
@@ -1736,7 +1741,7 @@ def _unity(arguments: argparse.Namespace) -> int:
     return unityrun.run(unity_args, found or arguments.project_dir, arguments.unity, wait, arguments.timeout_sec,
                         arguments.stall_sec, arguments.purpose, lifeline=sys.stdin.fileno() if arguments.stop_on_stdin_eof else None,
                         lfs_materialize=arguments.lfs_materialize, hidden_desktop=hidden, progress_window=progress, prepare=prepare,
-                        cache=plan, read_cache=not arguments.no_cache)
+                        cache=plan, read_cache=not arguments.no_cache, watch_launcher=arguments.watch_launcher)
 
 
 def _unity_cache_status(plan) -> int:

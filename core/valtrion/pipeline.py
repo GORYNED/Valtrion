@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
-from . import __version__, artifacts, buildcache, checkout, compare, config, constants, core, devicecache, diskspace, externalui, gitstate, incremental, lease, providers, resultcache, resume, supervise, unityguard
+from . import __version__, artifacts, buildcache, bundleid, checkout, compare, config, constants, core, devicecache, diskspace, externalui, gitstate, incremental, lease, providers, resultcache, resume, supervise, unityguard
 from .adapter import DeviceHealth, DeviceInfo, PlatformAdapter, StepOutcome
 from .jobs import JobContext
 from .jobs import reap_cancelled_jobs as jobs_reap
@@ -420,7 +420,7 @@ def run_on_device(
     layers: dict[str, str] = {}
     unverified: list[str] = []
     args = stage.get("args", {})
-    app = str(args.get("app", ""))
+    app = str(args.get("app") or "")
     console = directory / "console.log"
 
     def stop(status: str, reason: str) -> DeviceRun:
@@ -430,6 +430,13 @@ def run_on_device(
             finish_run_data(adapter, device, status, reason, unverified)
         return DeviceRun(status, reason, None, layers, directory, started, core.utc_now(), unverified)
 
+    if bundleid.wants_project_id(args):
+        # `args.app` omitted or `@project.bundleId`: the id the project builds with, so no pipeline file repeats it (#184).
+        if options.project_dir is None:
+            return stop(constants.BLOCKED, "the run stage names no application (stage.args.app) and the pipeline runs on no Unity project to take it from")
+        app, why = bundleid.read(options.project_dir, adapter.platform)
+        if app is None:
+            return stop(constants.BLOCKED, f"the run stage names no application (stage.args.app): {why}")
     if not app:
         return stop(constants.BLOCKED, "the run stage names no application (stage.args.app)")
     adapter.bind_application(app)

@@ -2,7 +2,7 @@
 
 It understands `-logFile` (like Unity) plus a few test switches: `--exit N`, `--sleep SEC`, `--grow` (keep writing to the log while
 sleeping), `--text TEXT` (written to the log first), `--dump DIR` (writes argv, the leases it sees and its pid into DIR), `--print`, `--no-log` (never opens the log, like a Unity that fails first),
-`--results pass|fail` (writes an NUnit `test-run` file to `-testResults`), `--append FILE` (changes a file while it runs).
+`--results pass|fail` (writes an NUnit `test-run` file to `-testResults`), `--results-copy FILE` (copies FILE to `-testResults`), `--append FILE` (changes a file while it runs).
 (also writes the text to stdout)."""
 
 import json
@@ -48,6 +48,10 @@ def main():
         with open(append, "a", encoding="utf-8") as changed:
             changed.write("// changed while the run ran\n")
     results, outcome = value("-testResults"), value("--results")
+    copy = value("--results-copy")
+    if results and copy:
+        Path(results).parent.mkdir(parents=True, exist_ok=True)
+        Path(results).write_bytes(Path(copy).read_bytes())
     if results and outcome:
         passed = outcome == "pass"
         Path(results).parent.mkdir(parents=True, exist_ok=True)

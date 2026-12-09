@@ -151,5 +151,14 @@ class ForegroundDomainTests(unittest.TestCase):
         self.assertEqual("auto", arguments.domain)
 
 
+class DefaultProfileTests(unittest.TestCase):
+    def test_build_and_run_default_to_the_development_profile(self):
+        parser = cli.build_parser()
+        built = parser.parse_args(["build", "--repo", "r", "--platform", "ios"])
+        ran = parser.parse_args(["run", "plan.json", "--repo", "r", "--sha", "a" * 40, "--app", "a"])
+        self.assertEqual("Development", built.profile)
+        self.assertEqual("Development", ran.profile)
+
+
 if __name__ == "__main__":
     unittest.main()

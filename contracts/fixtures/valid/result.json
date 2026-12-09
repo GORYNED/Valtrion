@@ -3,7 +3,7 @@
   "runId": "20261029T1530Z-ipad10-7c46db7",
   "status": "PASS",
   "reason": null,
-  "candidate": { "repo": "ExampleApp", "sha": "0123456789abcdef0123456789abcdef01234567", "profile": "Internal", "unity": "6000.6.7f1", "dirty": false },
+  "candidate": { "repo": "ExampleApp", "sha": "0123456789abcdef0123456789abcdef01234567", "profile": "Development", "unity": "6000.6.7f1", "dirty": false },
   "target": { "platform": "ios", "deviceId": "ios:00008000-0000000000000001", "deviceClass": "ipad-a14", "model": "iPad13,19", "os": "27.2", "osMajor": 27, "evidence": "physical" },
   "host": { "id": "mac-build", "transport": "ssh", "selectedBy": "capability", "tools": { "xcode": "27.1" } },
   "plan": { "id": "example.perf.open-playback", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
@@ -20,7 +20,7 @@
   "build": {
     "key": "3f2a9c1b7d4e5f60a1b2c3d4e5f60718", "path": "builds/3f2a9c1b7d4e5f60a1b2c3d4e5f60718/artifact/Example.app", "kind": "directory",
     "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "sizeBytes": 184320000,
-    "candidateSha": "0123456789abcdef0123456789abcdef01234567", "dirty": false, "profile": "Internal", "platform": "ios",
+    "candidateSha": "0123456789abcdef0123456789abcdef01234567", "dirty": false, "profile": "Development", "platform": "ios",
     "toolchain": { "unity": "6000.6.7f1", "xcode": "Xcode 27.1" }, "reused": true, "builtByJob": "job-20261029T1400Z-1"
   },
   "artifacts": [

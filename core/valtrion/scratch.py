@@ -57,7 +57,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Sequence
 
-from . import artifacts, core, lease, workroot
+from . import artifacts, core, gitworktree, lease, workroot
 
 MARKER = ".valtrion-scratch.json"
 MARKER_KIND = "valtrion.scratch/1"
@@ -567,8 +567,10 @@ def create(roots: workroot.WorkRoots, name: str, who: Caller, *, max_age_hours: 
         if sha is not None:
             workroot.add_worktree(roots, project, source, sha, folder / CHECKOUT, run)
     except BaseException:
+        registration = gitworktree.registration_of(folder / CHECKOUT)
         _remove_contents(folder)
-        workroot.prune_mirrors(roots, run)
+        gitworktree.unlock(registration)  # the checkout is gone for good: its registration may go with it
+        workroot.prune_mirrors(roots, run, f"failed creation of scratch {scratch_id}")
         raise
     return folder, marker
 
@@ -648,6 +650,7 @@ def _remove_checked(roots: workroot.WorkRoots, scratch_id: str) -> Path:
     folder = locate(roots, scratch_id)
     read_marker(folder)
     base = folder.parent
+    registration = gitworktree.registration_of(folder / CHECKOUT)  # read before the folder is renamed: the pointer names the mirror
     tombstone = base / f"{TOMBSTONE_PREFIX}{scratch_id}-{uuid.uuid4().hex[:8]}"
     try:
         os.rename(folder, tombstone)
@@ -657,6 +660,7 @@ def _remove_checked(roots: workroot.WorkRoots, scratch_id: str) -> Path:
         _check_place(base, tombstone)
         read_marker(tombstone, scratch_id)
         _remove_contents(tombstone)
+        gitworktree.unlock(registration)  # only after the files are gone; a failed removal keeps the lock with the files
     except BaseException:
         if tombstone.exists() and not folder.exists():
             try:
@@ -699,7 +703,9 @@ def _finish_tombstone(roots: workroot.WorkRoots, tombstone: Path, scratch_id: st
     if not dry_run:
         _check_place(base, tombstone)
         read_marker(tombstone, scratch_id)
+        registration = gitworktree.registration_of(tombstone / CHECKOUT)
         _remove_contents(tombstone)
+        gitworktree.unlock(registration)
     return str(tombstone)
 
 
@@ -718,7 +724,7 @@ def release(roots: workroot.WorkRoots, scratch_id: str, who: Caller, *, any_owne
         done = [_finish_tombstone(roots, path, scratch_id, who, any_owner, manager or lease.LeaseManager(), listed, True, dry_run)
                 for path, _ in left]
         if not dry_run:
-            workroot.prune_mirrors(roots, run)
+            workroot.prune_mirrors(roots, run, f"release of scratch {scratch_id} (interrupted removal)")
         return done[0]
     marker = read_marker(folder)
     problem = owner_problem(folder, marker, who, any_owner)
@@ -732,7 +738,7 @@ def release(roots: workroot.WorkRoots, scratch_id: str, who: Caller, *, any_owne
             _remove_checked(roots, scratch_id)
         except OSError as error:
             raise ScratchError(f"{folder} could not be removed completely ({error}); it keeps its marker, release it again") from error
-        workroot.prune_mirrors(roots, run)
+        workroot.prune_mirrors(roots, run, f"release of scratch {scratch_id}")
     return str(folder)
 
 
@@ -905,7 +911,7 @@ def sweep(roots: workroot.WorkRoots, who: Caller, active_jobs: Sequence[str], id
                 continue
         report.removed.append(f"{folder} (scratch, {why})")
     if report.removed and not dry_run:
-        workroot.prune_mirrors(roots, run)
+        workroot.prune_mirrors(roots, run, "sweep of scratch copies")
     return report
 
 

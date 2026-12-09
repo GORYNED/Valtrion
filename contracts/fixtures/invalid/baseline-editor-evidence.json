@@ -5,7 +5,7 @@
     "planSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "deviceClass": "ipad-a14",
     "osMajor": 27,
-    "buildProfile": "Internal",
+    "buildProfile": "Development",
     "unityVersion": "6000.6.7f1"
   },
   "createdUtc": "2026-10-29T16:00:00Z",
