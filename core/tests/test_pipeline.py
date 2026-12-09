@@ -30,6 +30,7 @@ class FakeAdapter(PlatformAdapter):
     samples = [900, 100, 101, 99]
     samples_by_launch: list[list[int]] = []  # consumed one per launch, for a pipeline with several run stages
     current_samples = samples
+    launched_app = None
 
     def probe(self):
         return Capabilities("android", ("build",))
@@ -80,6 +81,7 @@ class FakeAdapter(PlatformAdapter):
 
     def launch(self, device, app, args, log):
         FakeAdapter.calls.append("launch")
+        FakeAdapter.launched_app = app
         FakeAdapter.launched = True
         FakeAdapter.pulls = 0
         FakeAdapter.current_samples = FakeAdapter.samples_by_launch.pop(0) if FakeAdapter.samples_by_launch else FakeAdapter.samples
@@ -194,6 +196,39 @@ class PipelineTests(unittest.TestCase):
         self.assertFalse((store.directory / "build").exists(), "the temporary build is removed after a pass")
         self.assertEqual("free", lease.LeaseManager(self.home).status("device:android:A1B2").state)
         self.assertEqual("free", lease.LeaseManager(self.home).status("unity-editor:slot1").state)
+
+    def write_settings(self, identifier_lines):
+        (self.work / "project" / "ProjectSettings" / "ProjectSettings.asset").write_text(
+            "PlayerSettings:\n  productName: Game\n  applicationIdentifier:\n" + "".join(f"    {line}\n" for line in identifier_lines)
+            + "  buildNumber:\n    Android: 1\n", encoding="utf-8")
+
+    def test_a_run_stage_without_an_application_takes_the_id_of_the_project(self):
+        self.write_settings(["Android: com.example.fromproject", "iPhone: com.example.ios", "Standalone: com.example.desktop"])
+        for args in ({}, {"app": "@project.bundleId"}, {"app": ""}):
+            with self.subTest(args):
+                FakeAdapter.launched_app, FakeAdapter.launched, FakeAdapter.pulls = None, False, 0
+                stages = self.stages()
+                stages[2]["args"] = {"stallSec": 1, **args}
+                _, store = self.run_pipeline(self.pipeline_document(stages))
+                job = store.read_job()
+                self.assertEqual("PASS", job["status"], job["reason"])
+                self.assertEqual("com.example.fromproject", FakeAdapter.launched_app)
+
+    def test_a_literal_application_is_used_as_it_is_even_when_the_project_says_otherwise(self):
+        self.write_settings(["Android: com.example.fromproject"])
+        _, store = self.run_pipeline(self.pipeline_document(self.stages()))
+        self.assertEqual("PASS", store.read_job()["status"])
+        self.assertEqual("com.example.app", FakeAdapter.launched_app)
+
+    def test_a_project_without_an_id_for_the_platform_blocks_the_run_stage_with_the_reason(self):
+        self.write_settings(["Standalone: com.example.desktop", "iPhone: com.example.ios"])
+        stages = self.stages()
+        stages[2]["args"] = {"stallSec": 1}
+        _, store = self.run_pipeline(self.pipeline_document(stages))
+        job = store.read_job()
+        self.assertEqual("BLOCKED", job["status"])
+        self.assertIn("no application id for android", job["reason"])
+        self.assertNotIn("launch", FakeAdapter.calls)
 
     def test_a_run_sent_over_ssh_records_the_plan_hash_and_the_project_folder_it_tested(self):
         info, store = self.run_pipeline(self.pipeline_document(self.stages()), host={"id": "mac", "transport": "ssh", "selectedBy": "pinned"})

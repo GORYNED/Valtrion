@@ -1243,7 +1243,9 @@ def _configure_run(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--repo", required=True)
     parser.add_argument("--sha", required=True, help="full commit sha under test")
     parser.add_argument("--profile", default="Development")
-    parser.add_argument("--app", required=True, help="application id to launch on the device")
+    parser.add_argument("--app", default="@project.bundleId",
+                        help="application id to launch on the device (default: the id the Unity project builds with, for iOS, Android and macOS; "
+                             "for the editor platform the test assembly)")
     parser.add_argument("--device-class")
     parser.add_argument("--device-id")
     parser.add_argument("--platform", "--target", dest="platform", choices=("ios", "android", "windows", "macos", "editor"),
