@@ -10,8 +10,8 @@ registry, the registry only adds the owner's class, capabilities and alias to a 
 
 Build settings come from the project: `tools/valtrion/profiles.json`,
 
-    {"profiles": {"Internal": {"ios": {"executeMethod": "My.Build.Editor.IosBuild.Internal",
-                                         "buildProfile": "Assets/Build/Profiles/Internal.asset",
+    {"profiles": {"Development": {"ios": {"executeMethod": "My.Build.Editor.IosBuild.Development",
+                                         "buildProfile": "Assets/Build/Profiles/Development.asset",
                                          "configuration": "ReleaseForRunning"}}}}
 
 `executeMethod` must export the Xcode project to the folder passed as `-gdv-export-path <folder>` (also given as `-buildOutput

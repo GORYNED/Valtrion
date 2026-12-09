@@ -3,7 +3,7 @@
   "runId": "run-1",
   "status": "OK",
   "reason": null,
-  "candidate": { "repo": "ExampleApp", "sha": "0123456789abcdef0123456789abcdef01234567", "profile": "Internal", "unity": "6000.6.7f1", "dirty": false },
+  "candidate": { "repo": "ExampleApp", "sha": "0123456789abcdef0123456789abcdef01234567", "profile": "Development", "unity": "6000.6.7f1", "dirty": false },
   "target": { "platform": "ios", "deviceClass": "ipad-a14", "osMajor": 27, "evidence": "physical" },
   "host": { "id": "mac-build", "transport": "local", "selectedBy": "local" },
   "plan": { "id": "example.smoke", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },

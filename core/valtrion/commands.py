@@ -1161,7 +1161,7 @@ def _pipeline(arguments: argparse.Namespace) -> int:
 def _configure_build(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--repo", required=True)
     parser.add_argument("--sha", help="full commit under test; must be the commit that is checked out (default: the checkout's commit)")
-    parser.add_argument("--profile", default="Internal")
+    parser.add_argument("--profile", default="Development")
     parser.add_argument("--platform", "--target", dest="platform", required=True, choices=("ios", "android", "windows", "macos", "editor"))
     parser.add_argument("--device-class", help="iOS signs for one device: the class to build for")
     parser.add_argument("--device-id", help="iOS signs for one device: the device to build for")
@@ -1242,7 +1242,7 @@ def _configure_run(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("plan", type=Path, help="a gdv.plan/1 file")
     parser.add_argument("--repo", required=True)
     parser.add_argument("--sha", required=True, help="full commit sha under test")
-    parser.add_argument("--profile", default="Internal")
+    parser.add_argument("--profile", default="Development")
     parser.add_argument("--app", required=True, help="application id to launch on the device")
     parser.add_argument("--device-class")
     parser.add_argument("--device-id")
