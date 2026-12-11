@@ -35,7 +35,7 @@ The host uses the launch argument `-gdv-plan` on Windows and macOS, the `gdv-pla
 
 ## During the run
 
-The app writes the heartbeat. The host watches its `seq`: if it stops advancing for the stall window the run is `STALL`; the plan's `budgetSeconds` bounds the run (`TIMEOUT`). The host pulls `gdv/out` while the app runs and takes the newest `<runId>` folder that did not exist before the launch.
+The app writes the heartbeat. The host watches its `seq`: if it stops advancing for the stall window the run is `STALL`; the plan's `budgetSeconds` bounds the run (`TIMEOUT`). The host pulls `gdv/out` while the app runs and takes the newest `<runId>` folder that did not exist before the launch. Where the platform can list the folders (iOS), the host copies only the new ones; the output of earlier runs stays on the device and is not copied again. The copies the host makes while polling are removed when the run ends; the run folder keeps only this run's `device/<runId>`.
 
 An `external.ui` step puts a `request` in the heartbeat (state `waiting-host`) and waits for `inbox/reply-<id>.json`. The step is refused inside an open probe window of a performance plan.
 
