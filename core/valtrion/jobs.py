@@ -191,15 +191,21 @@ def active_job_ids(home: Path | None = None, now: Callable[[], datetime] = core.
         try:
             directory = Path(core.read_json(entry)["dir"])
             job = core.read_json(directory / "job.json")
-            if job.get("state") not in ("queued", "running"):
-                continue
-            if _runner_is_ours(JobStore(directory), job.get("pid")):
-                active.append(entry.stem)
-            elif (now() - core.parse_utc(job["updatedUtc"])).total_seconds() < STARTUP_GRACE_SEC:
+            if job_is_live(directory, job, now):
                 active.append(entry.stem)
         except (OSError, ValueError, KeyError):
             continue
     return active
+
+
+def job_is_live(directory: Path, job: Mapping[str, Any], now: Callable[[], datetime] = core.now) -> bool:
+    """Whether the job recorded in `job.json` (`job`, of the run folder `directory`) is still going: it is `queued` or `running` and its
+    runner is verifiably alive, or it was updated moments ago and is still starting. A job left `running` by a killed runner is not."""
+    if job.get("state") not in ("queued", "running"):
+        return False
+    if _runner_is_ours(JobStore(directory), job.get("pid")):
+        return True
+    return (now() - core.parse_utc(job["updatedUtc"])).total_seconds() < STARTUP_GRACE_SEC
 
 
 class JobFoldersUnreadable(ValueError):
