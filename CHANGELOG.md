@@ -2,6 +2,11 @@
 
 Core (the `valtrion` Python package) and the Unity package `com.goryned.valtrion.unity` are versioned independently. The Unity changelog is in `integrations/unity/com.goryned.valtrion.unity/CHANGELOG.md`; `compat.json` lists compatible pairs.
 
+## 1.4.1 (2026-12-11)
+
+- **A run no longer keeps three copies of the device's earlier output (#186).** The host copied the whole `gdv/out` folder of the device three times per run (before the launch, at every poll, at the end), and a device keeps the output of every earlier run, so the run folders of a long series filled the host's disk. On iOS the host now lists the folders and copies only those that appeared after the launch. Where a platform cannot list them, the copy made before the launch and the polling copy are removed when the run ends, and the folders of earlier runs are dropped from `device`. `device/<runId>` of the run stays as evidence. The output of earlier runs stays on the device (`devicectl` cannot delete files in an app container).
+- **`valtrion gc` removes a run whose runner is gone (#187).** A run folder whose `job.json` said `running` was kept for ever when the runner had been killed or lost in a reboot. `gc` now asks, like the other cleanups, whether the runner is alive (or the job was updated moments ago), and removes the run by age otherwise.
+
 ## 1.4.0 (2026-12-09)
 
 - **A run stage takes the application id from the Unity project (#184).** `args.app` may now be left out or set to `@project.bundleId`: the stage then launches the id that `applicationIdentifier` of `ProjectSettings/ProjectSettings.asset` holds for the stage's platform (iOS `iPhone`, `Android`, macOS `Standalone`) in the project the pipeline runs on, so no pipeline file repeats it. A project that has no id for the platform (or an unreadable settings file, or a Windows or Editor platform, which have no bundle id) ends the stage `BLOCKED` with a message that names the setting. A literal `args.app` works as before, and `valtrion run --app` defaults to the reference. The install stage takes no id (it installs the artifact of the build of the same project), so it cannot disagree with the run stage; a literal `args.app` is not compared with the project, because a build method may give the player another identity.
