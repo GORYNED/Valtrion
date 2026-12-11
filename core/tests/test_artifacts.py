@@ -2,6 +2,7 @@ import os
 import tempfile
 import time
 import unittest
+from datetime import timedelta
 from pathlib import Path
 
 from valtrion import artifacts, constants, core
@@ -136,6 +137,19 @@ class GcTests(unittest.TestCase):
         dry = self.run_folder("p", "dddd0000", "dry", 99)
         self.assertEqual((str(dry),), artifacts.gc(self.root, 30, dry_run=True, protected=[protected]).removed)
         self.assertTrue(dry.exists())
+
+    def test_a_run_left_running_by_a_runner_that_is_gone_is_removed_but_a_starting_one_is_kept(self):
+        dead_pid = 2 ** 22 + 12345  # not a live process
+        stale = self.run_folder("p", "aaaa0000", "stale", 99, state="running")
+        fresh = self.run_folder("p", "aaaa0000", "fresh", 99, state="running")
+        for folder, updated in ((stale, core.format_utc(core.now() - timedelta(days=30))), (fresh, core.utc_now())):
+            core.atomic_write_json(folder / "job.json", {"state": "running", "pid": dead_pid, "updatedUtc": updated})
+            for path in (folder / "job.json", folder):  # rewriting job.json made both new again
+                os.utime(path, (time.time() - 99 * 86400,) * 2)
+        report = artifacts.gc(self.root, 30)
+        self.assertEqual((str(stale),), report.removed)
+        self.assertFalse(stale.exists())
+        self.assertTrue(fresh.exists(), "a job updated moments ago may still be starting")
 
     def test_only_the_three_level_layout_is_considered(self):
         loose = self.root / "stray"

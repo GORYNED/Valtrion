@@ -214,11 +214,19 @@ def iter_runs(root: Path) -> list[Path]:
 
 
 def _run_is_active(run: Path) -> bool:
+    """A run whose job is going: `job.json` says `queued` or `running` and its runner is alive (or it started moments ago). A run
+    left `running` by a runner that was killed or lost in a reboot is not active, or `gc` would keep it for ever."""
     try:
         document = core.read_json(run / "job.json")
     except (OSError, ValueError):
         return False
-    return document.get("state") in ("queued", "running")
+    if document.get("state") not in ("queued", "running"):
+        return False
+    from . import jobs  # imported here: `jobs` imports this module
+    try:
+        return jobs.job_is_live(run, document)
+    except (OSError, ValueError, KeyError):
+        return True  # the runner cannot be told from the files: keep the run, as before
 
 
 def gc(root: Path, keep_days: float, dry_run: bool = False, protected: Iterable[Path] = (),
