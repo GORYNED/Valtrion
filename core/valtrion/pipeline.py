@@ -169,6 +169,13 @@ class GuardedAdapter:
     def pull(self, *args: Any) -> StepOutcome:
         return self._outcome("pull", *args)
 
+    def list_dirs(self, device: DeviceInfo, remote: str) -> list[str] | None:
+        """Optional adapter hook: the folder names inside `remote` on the device, without copying. None: not supported or failed."""
+        if not hasattr(self._adapter, "list_dirs"):
+            return None
+        ok, value, _, _ = self._call("list_dirs", device, remote)
+        return list(value) if ok and value is not None else None
+
     def launch(self, *args: Any) -> StepOutcome:
         # A launch may wait up to its own limit for a slow start (and a few adb calls around it): the generic bound must not cut it.
         return self._outcome("launch", *args, timeout=max(self._timeout, self._launch_timeout + LAUNCH_CALL_ALLOWANCE_SEC))
@@ -266,6 +273,35 @@ def _hash_artifacts(directory: Path, skip: Sequence[Path], include_top: bool = F
             "result" if path.name == "result.json" else "diagnostic"
         entries.append({"kind": kind, "path": "/".join(relative_parts), "sha256": core.sha256_file(path)})
     return entries
+
+
+def _discard(folder: Path) -> None:
+    """Remove a scratch copy of the device output once the run no longer needs it (best effort: a locked file is left for `gc`)."""
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+def _pull_new_runs(adapter: Any, device: DeviceInfo, previous: frozenset[str], destination: Path) -> StepOutcome:
+    """Copy from the device only the run folders that are not in `previous` (what the device held before this launch). The device keeps
+    the output of every earlier run, so copying the whole folder at each poll would fetch all of it again. An adapter that cannot list
+    folders copies everything, as before."""
+    listed = adapter.list_dirs(device, DEVICE_OUT)
+    if listed is None:
+        return adapter.pull(device, DEVICE_OUT, destination)
+    destination.mkdir(parents=True, exist_ok=True)
+    for name in listed:
+        if name in previous or name in (".", "..") or Path(name).name != name:
+            continue
+        outcome = adapter.pull(device, f"{DEVICE_OUT}/{name}", destination / name)
+        if not outcome.ok:
+            return outcome
+    return StepOutcome(constants.PASS)
+
+
+def _drop_earlier_runs(folder: Path, previous: frozenset[str]) -> None:
+    """Remove from a copy of the device output the folders of earlier runs: they are not evidence of this run."""
+    for name in previous:
+        if Path(name).name == name and name not in (".", ".."):
+            _discard(folder / name)
 
 
 def _latest_device_run(folder: Path, ignore: frozenset[str] = frozenset()) -> tuple[Path | None, dict | None, dict | None]:
@@ -470,12 +506,17 @@ def run_on_device(
     # What the device already holds belongs to earlier runs; only a run folder that appears after the launch is this run's.
     earlier = directory / "device-before"
     previous: frozenset[str] = frozenset()
-    listing = adapter.pull(device, DEVICE_OUT, earlier)
-    if listing.ok and earlier.is_dir():
-        previous = frozenset(p.name for p in earlier.iterdir() if p.is_dir())
-    elif not listing.ok:
-        # No output folder yet is normal on a first run, but a failed listing could hide an earlier result: say so.
-        unverified.append(f"the device output could not be listed before the launch ({listing.reason}); an earlier run's result is not excluded")
+    names = adapter.list_dirs(device, DEVICE_OUT)
+    if names is not None:
+        previous = frozenset(names)  # listed, not copied: only the names are needed
+    else:
+        listing = adapter.pull(device, DEVICE_OUT, earlier)
+        if listing.ok and earlier.is_dir():
+            previous = frozenset(p.name for p in earlier.iterdir() if p.is_dir())
+        elif not listing.ok:
+            # No output folder yet is normal on a first run, but a failed listing could hide an earlier result: say so.
+            unverified.append(f"the device output could not be listed before the launch ({listing.reason}); an earlier run's result is not excluded")
+        _discard(earlier)  # only the names were needed
     # The plan's budget is the time the plan itself needs; a platform that must start an Editor first adds its startup allowance.
     # On a platform that waits for a slow start `began` is taken before the whole launch step (readiness, activity resolution, the
     # health record, the log capture, `am start` and the wait), so all of it is paid out of the budget and the wait never outlives
@@ -506,7 +547,7 @@ def run_on_device(
         if cancelled():
             status, reason = constants.BLOCKED, "cancelled by request"
             break
-        pulled = adapter.pull(device, DEVICE_OUT, polled)
+        pulled = _pull_new_runs(adapter, device, previous, polled)
         _, heartbeat, result = _latest_device_run(polled, previous) if pulled.ok else (None, None, None)
         if ui_host and result is None and heartbeat is not None:
             left = budget - (options.monotonic() - began)
@@ -536,11 +577,14 @@ def run_on_device(
         else:
             options.sleep(options.device_poll_sec)
     # Collect what the device has, whatever the outcome, before the application is stopped.
-    final = adapter.pull(device, DEVICE_OUT, directory / "device")
+    final = _pull_new_runs(adapter, device, previous, directory / "device")
+    _drop_earlier_runs(directory / "device", previous)
     if not final.ok:
         unverified.append(f"device output could not be collected: {final.reason}")
-    elif device_result is None:
-        _, _, device_result = _latest_device_run(directory / "device", previous)
+    else:
+        _discard(polled)  # the poll copy duplicates what `device` now holds
+        if device_result is None:
+            _, _, device_result = _latest_device_run(directory / "device", previous)
     stopped = adapter.terminate(device, app)
     if not stopped.ok:
         unverified.append(f"the application could not be stopped: {stopped.reason}")

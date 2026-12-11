@@ -638,6 +638,45 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual("PASS", result["status"])
         self.assertEqual([900, 100, 101, 99], result["metrics"][0]["samples"], "the samples are this run's, not the earlier run's")
 
+    def run_folders(self, store, name):
+        return sorted(store.directory.glob(f"runs/*/{name}"))
+
+    def test_scratch_copies_of_the_device_output_are_removed_when_the_run_ends(self):
+        FakeAdapter.stale = True  # earlier runs' output is on the device and comes with every full copy
+        _, store = self.run_pipeline(self.pipeline_document(self.stages()))
+        self.assertEqual("PASS", self.result_of(store)["status"])
+        self.assertEqual([], self.run_folders(store, "device-before"))
+        self.assertEqual([], self.run_folders(store, "device-poll"))
+        device = self.run_folders(store, "device")
+        self.assertEqual(1, len(device))
+        self.assertEqual(["run-1"], sorted(p.name for p in device[0].iterdir()), "an earlier run's output is not kept as this run's evidence")
+
+    def test_only_the_new_run_folders_are_copied_from_a_device_that_can_list_them(self):
+        copied: list[str] = []
+
+        def list_dirs(self, device, remote):
+            return ["old-run", "run-1"] if FakeAdapter.launched else ["old-run"]
+
+        def pull(self, device, remote, local):
+            if FakeAdapter.launched:
+                copied.append(remote)
+                FakeAdapter.pulls += 1
+                run = local
+                run.mkdir(parents=True, exist_ok=True)
+                core.atomic_write_json(run / "heartbeat.json", {"seq": FakeAdapter.pulls})
+                if FakeAdapter.pulls >= 2:
+                    core.atomic_write_json(run / "result.json", {"status": "PASS", "reason": None, "steps": [], "metrics": [
+                        {"name": "openMs", "unit": "ms", "samples": [900, 100, 101, 99]}], "unverified": []})
+            return StepOutcome(constants.PASS)
+
+        with mock.patch.object(FakeAdapter, "list_dirs", list_dirs, create=True), mock.patch.object(FakeAdapter, "pull", pull):
+            _, store = self.run_pipeline(self.pipeline_document(self.stages()))
+        self.assertEqual("PASS", self.result_of(store)["status"])
+        self.assertTrue(copied)
+        self.assertEqual({"gdv/out/run-1"}, set(copied), "the earlier run on the device is never copied")
+        self.assertEqual([], self.run_folders(store, "device-before"))
+        self.assertEqual([], self.run_folders(store, "device-poll"))
+
     def test_artifacts_list_only_immutable_evidence_and_nothing_that_cleanup_removes(self):
         _, store = self.run_pipeline(self.pipeline_document(self.stages()))
         result = self.result_of(store)

@@ -818,6 +818,31 @@ class IosTests(unittest.TestCase):
         self.assertTrue(self.adapter.pull(DEVICE, "gdv/out", target).ok)
         self.assertTrue(target.is_dir())
 
+    def test_listing_the_output_names_only_its_folders_and_copies_nothing(self):
+        self.adapter.bind_application("com.example.game")
+
+        def info_files(argv, call):
+            document = {"result": {"files": [
+                {"name": "current.json", "resources": {"isDirectory": False}},
+                {"name": "run-b", "resources": {"isDirectory": True}},
+                {"name": "run-a", "resources": {"isDirectory": True}}]}}
+            Path(argv[argv.index("--json-output") + 1]).write_text(json.dumps(document), encoding="utf-8")
+            return result()
+
+        self.recorder.answers["device info files"] = info_files
+        self.assertEqual(["run-a", "run-b"], self.adapter.list_dirs(DEVICE, "gdv/out"))
+        argv = self.recorder.named("device info files")[0]["argv"]
+        self.assertEqual("Documents/gdv/out", argv[argv.index("--subdirectory") + 1])
+        self.assertIn("--no-recurse", argv)
+        self.assertEqual([], self.recorder.named("device copy from"))
+
+    def test_listing_a_folder_that_does_not_exist_yet_is_empty_and_a_failed_listing_is_none(self):
+        self.adapter.bind_application("com.example.game")
+        self.recorder.answers["device info files"] = result(constants.FAIL, "Failed to retrieve the file node for Documents/gdv/out", 1, "exit code 1")
+        self.assertEqual([], self.adapter.list_dirs(DEVICE, "gdv/out"))
+        self.recorder.answers["device info files"] = result(constants.FAIL, "the device is not paired", 1, "exit code 1")
+        self.assertIsNone(self.adapter.list_dirs(DEVICE, "gdv/out"))
+
     def test_a_timed_out_copy_is_a_timeout_outcome(self):
         self.adapter.bind_application("com.example.game")
         self.recorder.answers["device copy from"] = result(constants.STALL, "", None, "no progress for 120 s")

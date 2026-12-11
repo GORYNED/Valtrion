@@ -665,6 +665,25 @@ class IosAdapter(PlatformAdapter):
             return StepOutcome(constants.PASS, details={"note": f"{remote} does not exist on the device"})
         return self._outcome(result, f"pull of {remote} failed")
 
+    def list_dirs(self, device: DeviceInfo, remote: str) -> list[str] | None:
+        """Names of the folders directly inside `remote` in the application's data container, without copying anything. A folder
+        that does not exist yet is an empty list; None means the listing could not be made (the caller then copies the whole folder)."""
+        app = self._require_app()
+        if not app:
+            return None
+        with tempfile.TemporaryDirectory(prefix="gdv-devicectl-") as folder:
+            target = Path(folder) / "files.json"
+            result = self._devicectl(
+                ["device", "info", "files", "--device", udid_of(device), "--domain-type", "appDataContainer", "--domain-identifier", app,
+                 "--subdirectory", self._container_path(remote), "--no-recurse", "--json-output", str(target)], DEVICECTL_TIMEOUT_SEC)
+            if not result.ok:
+                return [] if result.status == constants.FAIL and _NOT_FOUND.search(result.output or "") else None
+            try:
+                files = json.loads(target.read_text(encoding="utf-8-sig"))["result"]["files"]
+                return sorted(item["name"] for item in files if item["resources"]["isDirectory"])
+            except (OSError, ValueError, KeyError, TypeError):
+                return None
+
     # -- run control ---------------------------------------------------------------------------------------------------------
 
     def launch(self, device: DeviceInfo, app: str, args: Sequence[str], log: Path) -> StepOutcome:
