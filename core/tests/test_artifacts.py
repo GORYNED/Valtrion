@@ -2,6 +2,7 @@ import os
 import tempfile
 import time
 import unittest
+from unittest import mock
 from datetime import timedelta
 from pathlib import Path
 
@@ -150,6 +151,65 @@ class GcTests(unittest.TestCase):
         self.assertEqual((str(stale),), report.removed)
         self.assertFalse(stale.exists())
         self.assertTrue(fresh.exists(), "a job updated moments ago may still be starting")
+
+    def sized_run(self, run, age_days, size, tag=None):
+        folder = self.run_folder("p", "aaaa0000", run, age_days)
+        (folder / "data.bin").write_bytes(b"x" * size)
+        if tag is not None:
+            core.atomic_write_json(folder / "spec.json", {"ownerTag": tag})
+        stamp = time.time() - age_days * 86400
+        for path in (folder / "data.bin", folder / "job.json", folder / "result.json", folder / "spec.json", folder):
+            if path.exists():
+                os.utime(path, (stamp, stamp))
+        return folder
+
+    def test_the_size_limit_removes_the_oldest_young_runs_until_the_rest_fit(self):
+        oldest, middle, newest = (self.sized_run("r1", 3, 1000), self.sized_run("r2", 2, 1000), self.sized_run("r3", 1, 1000))
+        report = artifacts.gc(self.root, 30, max_bytes=2500)
+        self.assertEqual((str(oldest),), report.removed)
+        self.assertTrue(middle.exists() and newest.exists())
+        self.assertEqual((), artifacts.gc(self.root, 30, max_bytes=10 ** 9).removed)
+
+    def test_the_size_limit_never_takes_a_protected_or_active_run(self):
+        active = self.run_folder("p", "aaaa0000", "active", 3, state="running")
+        (active / "data.bin").write_bytes(b"x" * 5000)
+        protected = self.sized_run("prot", 3, 5000)
+        removed = artifacts.gc(self.root, 30, protected=[protected], max_bytes=1).removed
+        self.assertEqual((), removed)
+        self.assertTrue(active.exists() and protected.exists())
+
+    def test_an_owner_tag_removes_that_owners_runs_of_any_age_and_no_others(self):
+        mine = self.sized_run("mine", 0.01, 10, tag="session-a")
+        other = self.sized_run("other", 90, 10, tag="session-b")
+        untagged = self.sized_run("none", 90, 10)
+        report = artifacts.gc(self.root, 30, owner_tag="session-a")
+        self.assertEqual((str(mine),), report.removed)
+        self.assertTrue(other.exists() and untagged.exists())
+
+    def test_gc_if_due_runs_once_per_interval_and_leaves_a_stamp(self):
+        old = self.sized_run("old", 40, 10)
+        first = artifacts.gc_if_due(self.root, 30, clock=lambda: time.time())
+        self.assertEqual((str(old),), first.removed)
+        again = self.sized_run("older", 50, 10)
+        self.assertIsNone(artifacts.gc_if_due(self.root, 30), "an hour has not passed")
+        self.assertTrue(again.exists())
+        later = artifacts.gc_if_due(self.root, 30, clock=lambda: time.time() + 2 * 3600)
+        self.assertEqual((str(again),), later.removed)
+
+    def test_a_run_that_cannot_be_removed_is_kept_and_named_and_the_rest_still_go(self):
+        stuck = self.run_folder("p", "aaaa0000", "stuck", 99)
+        free = self.run_folder("p", "aaaa0000", "free", 99)
+        real = artifacts._remove
+
+        def refuse(path):
+            if Path(path) == stuck:
+                raise PermissionError(5, "Access is denied")
+            real(path)
+        with mock.patch.object(artifacts, "_remove", refuse):
+            report = artifacts.gc(self.root, 30)
+        self.assertEqual((str(free),), report.removed)
+        self.assertEqual(str(stuck), report.kept[0][0])
+        self.assertIn("could not be removed", report.kept[0][1])
 
     def test_only_the_three_level_layout_is_considered(self):
         loose = self.root / "stray"

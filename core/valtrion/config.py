@@ -151,6 +151,11 @@ class HostSettings:
     #: `disk.deviceInstallCacheKeep`: how many copies of each installed app valtrion leaves in the device service's cache on a Mac
     #: (`devicecache.py`); None (`null`) leaves that cache alone.
     device_install_cache_keep: int | None = devicecache.DEFAULT_KEEP
+    #: `retention.maxGiB`: run folders beyond this total size are removed, oldest first, by `gc` and when space is low; None: no limit.
+    retention_max_gib: float | None = None
+    #: `retention.deviceOutputOnPass`: `keep` (the default) or `drop`: with `drop` the output pulled from the device is removed when the
+    #: run passes (a failed run keeps it as evidence); the result and the logs stay.
+    keep_device_output_on_pass: bool = True
 
     def project(self, name: str) -> "ManagedProject | None":
         return next((item for item in self.projects if item.name == name), None)
@@ -221,6 +226,12 @@ def _load_host_settings(home: Path | None = None) -> HostSettings:
     days = retention.get("keepDays", DEFAULT_RETENTION_DAYS) if isinstance(retention, dict) else DEFAULT_RETENTION_DAYS
     if isinstance(days, bool) or not isinstance(days, (int, float)) or days < 0:
         raise ConfigError("host.json: retention.keepDays must be a non-negative number")
+    max_gib = retention.get("maxGiB") if isinstance(retention, dict) else None
+    if max_gib is not None and (isinstance(max_gib, bool) or not isinstance(max_gib, (int, float)) or not math.isfinite(max_gib) or max_gib <= 0):
+        raise ConfigError("host.json: retention.maxGiB must be a positive number")
+    on_pass = retention.get("deviceOutputOnPass", "keep") if isinstance(retention, dict) else "keep"
+    if on_pass not in ("keep", "drop"):
+        raise ConfigError('host.json: retention.deviceOutputOnPass must be "keep" or "drop"')
     disk = document.get("disk", {})
     if not isinstance(disk, dict):
         raise ConfigError("host.json: disk must be an object")
@@ -245,7 +256,9 @@ def _load_host_settings(home: Path | None = None) -> HostSettings:
                         result_cache=_load_result_cache(document.get("resultCache")),
                         repeat_guard_sec=_load_repeat_guard(document.get("repeatGuard")),
                         scratch_max_age_hours=_load_scratch(document.get("scratch")),
-                        device_install_cache_keep=cache_keep)
+                        device_install_cache_keep=cache_keep,
+                        retention_max_gib=float(max_gib) if max_gib is not None else None,
+                        keep_device_output_on_pass=on_pass == "keep")
 
 
 def _load_result_cache(value: Any) -> resultcache.Settings:

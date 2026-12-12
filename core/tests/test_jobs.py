@@ -178,6 +178,31 @@ class RunnerTests(JobTestCase):
         self.assertFalse(scratch.exists())
         self.assertTrue(layout.result.exists())
 
+    def test_a_finished_job_removes_old_runs_once_an_hour_and_never_its_own_folder(self):
+        import os
+        import time
+        from valtrion import artifacts
+        old_layout = artifacts.RunLayout(self.root, "proj", "aaaa0000", "20260101T000000Z-old")
+        old_layout.directory.mkdir(parents=True)
+        core.atomic_write_json(old_layout.job_json, {"state": "finished"})
+        stamp = time.time() - 40 * 86400
+        for path in (old_layout.job_json, old_layout.directory):
+            os.utime(path, (stamp, stamp))
+        layout, _ = jobs.create_job(self.request([PYTHON, "-c", "pass"]), self.root, self.home)
+        jobs.run_job(layout.directory, self.home)
+        self.assertFalse(old_layout.directory.exists(), "a run older than retention.keepDays went when the job ended")
+        self.assertTrue(layout.directory.exists())
+        self.assertTrue((self.root / artifacts.GC_STAMP).exists())
+
+    def test_the_owner_tag_of_the_environment_is_recorded_in_the_spec(self):
+        import os
+        from unittest import mock
+        from valtrion import commands
+        with mock.patch.dict(os.environ, {"GDV_OWNER_TAG": "session-a"}):
+            self.assertEqual({"ownerTag": "session-a"}, commands._owner_tag_extra())
+        with mock.patch.dict(os.environ, {"GDV_OWNER_TAG": "  "}):
+            self.assertEqual({}, commands._owner_tag_extra())
+
 
 class DetachedTests(JobTestCase):
     def local_fetch(self, directory):

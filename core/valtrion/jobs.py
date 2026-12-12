@@ -768,6 +768,24 @@ class _Runner:
             self.events.emit("log", "cleanup", data={"removed": list(report.removed), "kept": [list(item) for item in report.kept],
                                                       "skipped": report.skipped_reason})
             self.flush(force=True)
+        self.collect_old_runs(layout)
+
+    def collect_old_runs(self, layout: RunLayout) -> None:
+        """Remove the run folders older than `retention.keepDays` (and the oldest beyond `retention.maxGiB`) when a job ends, at most
+        once an hour per artifacts root, so nobody has to start `valtrion gc`. This job's own folder is never touched. A failure here
+        never changes the job's outcome."""
+        from . import config
+        try:
+            settings = config.load_host_settings(self.home)
+            limit = settings.retention_max_gib
+            report = artifacts.gc_if_due(Path(self.spec["artifactsRoot"]), settings.retention_days,
+                                         None if limit is None else int(limit * 1024 ** 3), [layout.directory])
+        except Exception as error:  # noqa: BLE001 - housekeeping must not fail a finished job
+            self.events.emit("log", f"old run cleanup failed: {type(error).__name__}: {error}")
+            return
+        if report is not None and report.removed:
+            self.events.emit("log", f"old run cleanup: {len(report.removed)} run folder(s) removed", data={"removed": list(report.removed)})
+            self.flush(force=True)
 
 
     def cleanup_work(self) -> None:

@@ -509,6 +509,27 @@ class CleanupTests(unittest.TestCase):
         self.assertTrue(self.roots.job("active").base.exists())
         self.assertTrue(self.roots.job("recent").base.exists())
 
+    def test_sweep_skips_a_folder_it_cannot_remove_names_it_and_goes_on(self):
+        for name in ("stuck", "plain"):
+            self.roots.job(name).create()
+        old = time.time() - 7 * 3600
+        for name in ("stuck", "plain"):
+            for path in [self.roots.job(name).base, *self.roots.job(name).base.iterdir()]:
+                os.utime(path, (old, old))
+        real = workroot.artifacts._remove
+
+        def refuse(path):
+            if Path(path).name == "stuck":
+                raise PermissionError(5, "Access is denied")
+            real(path)
+        errors: list[str] = []
+        with mock.patch.object(workroot.artifacts, "_remove", refuse):
+            removed = workroot.sweep(self.roots, [], run=lambda a, c=None: (0, ""), errors=errors)
+        self.assertEqual([str(self.roots.job("plain").base)], removed)
+        self.assertTrue(self.roots.job("stuck").base.exists())
+        self.assertEqual(1, len(errors))
+        self.assertIn("stuck", errors[0])
+
     def test_sweep_removes_abandoned_launchd_files_but_not_an_active_jobs(self):
         self.roots.launchd.mkdir(parents=True)
         old = time.time() - 7 * 3600

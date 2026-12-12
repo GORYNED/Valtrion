@@ -607,9 +607,10 @@ def cleanup_inbox(roots: WorkRoots, name: str) -> list[str]:
 
 def sweep(roots: WorkRoots, active_jobs: Sequence[str], max_age_sec: float = STALE_JOB_DIRECTORY_SEC, dry_run: bool = False,
           clock: Callable[[], float] = time.time, run: Runner = run_git,
-          keep: Callable[[str], "str | None"] | None = None) -> list[str]:
+          keep: Callable[[str], "str | None"] | None = None, errors: list[str] | None = None) -> list[str]:
     """Remove job directories that no active job owns and that nothing has written to for `max_age_sec` (a runner that died before
-    its own cleanup). The mirrors are kept: they are the cache that makes the next checkout cheap."""
+    its own cleanup). The mirrors are kept: they are the cache that makes the next checkout cheap. A folder that cannot be removed (no
+    access, a locked file) is skipped and named in `errors`; it does not stop the sweep."""
     removed: list[str] = []
     active = {core.safe_segment(item, "job", 120) for item in active_jobs}
     cutoff = clock() - max_age_sec
@@ -623,9 +624,14 @@ def sweep(roots: WorkRoots, active_jobs: Sequence[str], max_age_sec: float = STA
         if newest_mtime(folder) > cutoff:
             continue
         if not dry_run:
-            registration = gitworktree.registration_of(folder / "checkout")
-            artifacts._remove(folder)
-            gitworktree.unlock(registration)
+            try:
+                registration = gitworktree.registration_of(folder / "checkout")
+                artifacts._remove(folder)
+                gitworktree.unlock(registration)
+            except OSError as error:
+                if errors is not None:
+                    errors.append(f"{folder}: {type(error).__name__}: {error}")
+                continue
         removed.append(str(folder))
     if removed and not dry_run:
         prune_mirrors(roots, run, "sweep of the work root")

@@ -246,6 +246,18 @@ class DiskTests(unittest.TestCase):
             with self.assertRaises(config.ConfigError, msg=bad):
                 config.load_host_settings(self.home)
 
+    def test_retention_settings_are_read_and_checked(self):
+        (self.home / "host.json").write_text(json.dumps({"retention": {"keepDays": 1, "maxGiB": 20, "deviceOutputOnPass": "drop"}}), encoding="utf-8")
+        loaded = config.load_host_settings(self.home)
+        self.assertEqual((20.0, False), (loaded.retention_max_gib, loaded.keep_device_output_on_pass))
+        (self.home / "host.json").write_text("{}", encoding="utf-8")
+        default = config.load_host_settings(self.home)
+        self.assertEqual((None, True), (default.retention_max_gib, default.keep_device_output_on_pass))
+        for bad in ({"maxGiB": 0}, {"maxGiB": "5"}, {"maxGiB": True}, {"deviceOutputOnPass": "no"}):
+            (self.home / "host.json").write_text(json.dumps({"retention": bad}), encoding="utf-8")
+            with self.assertRaises(config.ConfigError, msg=bad):
+                config.load_host_settings(self.home)
+
     def test_doctor_reports_free_space_sizes_and_the_threshold(self):
         (self.work / "jobs" / "j1").mkdir(parents=True)
         (self.work / "jobs" / "j1" / "f").write_bytes(b"x" * 100)
