@@ -144,7 +144,7 @@ def ensure_free(settings: config.HostSettings, home: Path | None, protected: Seq
     active = jobs.active_job_ids(home)
     steps: list[tuple[str, Callable[[], Iterable[str]]]] = [
         ("abandoned job folders", lambda: workroot.sweep(settings.roots, active, PRESSURE_STALE_SEC,
-                                                         keep=lambda job_id: jobs.kept_work_reason(job_id, home))),
+                                                         keep=lambda job_id: jobs.kept_work_reason(job_id, home), errors=errors)),
         # Expired scratch copies of any owner (agent) of this host user: the host's owner turned this cleanup on with disk.minFreeGiB,
         # which deliberately goes beyond the owner match of `workroot sweep` (#75 item 5). A folder of another host user, one in
         # use, unexpired or not shown idle always stays.
@@ -153,7 +153,7 @@ def ensure_free(settings: config.HostSettings, home: Path | None, protected: Seq
             manager=lease.LeaseManager(home or core.valtrion_home()), job_state_of=lambda job: scratch.job_state(job, home),
             protected=[*protected, *busy], job_folders_of=lambda ids: jobs.active_job_folders(home, ids)).removed),
         ("expired run folders", lambda: artifacts.gc(settings.artifacts_root, settings.keep_days_under_pressure,
-                                                    protected=protected_paths).removed),
+                                                    protected=protected_paths, max_bytes=_max_bytes(settings)).removed),
         ("expired builds", lambda: buildcache.gc(buildcache.builds_root(home), protect=active_build_keys(home, active),
                                                   **settings.build_cache.limits()).removed)]
     if settings.device_install_cache_keep is not None:
@@ -178,6 +178,10 @@ def ensure_free(settings: config.HostSettings, home: Path | None, protected: Seq
     return Outcome(False, f"only {_gib(after)} free on the volume of {settings.work_root}, below the {settings.min_free_gib:g} GiB "
                           f"minimum (host.json disk.minFreeGiB) after removing {len(removed)} abandoned or expired item(s); "
                           f"largest: {consumers}{problems}", tuple(removed), before, after)
+
+
+def _max_bytes(settings: config.HostSettings) -> int | None:
+    return None if settings.retention_max_gib is None else int(settings.retention_max_gib * 1024 ** 3)
 
 
 def prune_device_copies(settings: config.HostSettings) -> list[str]:

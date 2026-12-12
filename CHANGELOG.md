@@ -2,6 +2,12 @@
 
 Core (the `valtrion` Python package) and the Unity package `com.goryned.valtrion.unity` are versioned independently. The Unity changelog is in `integrations/unity/com.goryned.valtrion.unity/CHANGELOG.md`; `compat.json` lists compatible pairs.
 
+## Unreleased
+
+- **Old runs go without anyone starting `gc`.** A job that ends removes the run folders older than `retention.keepDays`, at most once an hour. `retention.maxGiB` caps the run folders together (the oldest go first, under pressure too), and `gc --max-gib` does the same by hand. `retention.deviceOutputOnPass: "drop"` removes the output copied from the device when a run passes; a failed run keeps it.
+- **`gc --owner-tag TAG` removes the runs of one caller.** The caller sets `GDV_OWNER_TAG` when it starts a job; Valtrion stores the string in the job's `spec.json` and uses it for nothing else.
+- **`gc` and the disk cleanup no longer stop at a folder they cannot remove.** A work-root or run folder that refuses removal (no access on Windows) is named as kept, and the rest of the cleanup goes on, including the job index, the build cache and the device service copies.
+
 ## 1.4.1 (2026-12-11)
 
 - **A run no longer keeps three copies of the device's earlier output (#186).** The host copied the whole `gdv/out` folder of the device three times per run (before the launch, at every poll, at the end), and a device keeps the output of every earlier run, so the run folders of a long series filled the host's disk. On iOS the host now lists the folders and copies only those that appeared after the launch. Where a platform cannot list them, the copy made before the launch and the polling copy are removed when the run ends, and the folders of earlier runs are dropped from `device`. `device/<runId>` of the run stays as evidence. The output of earlier runs stays on the device (`devicectl` cannot delete files in an app container).

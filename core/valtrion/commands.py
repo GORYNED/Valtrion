@@ -133,6 +133,13 @@ def _owner() -> str:
     return os.environ.get("GDV_OWNER") or f"{getpass.getuser()}@{core.local_host_id()}"
 
 
+def _owner_tag_extra() -> dict:
+    """`ownerTag` for the job's spec: the opaque string the caller put in GDV_OWNER_TAG (a session, a task). `valtrion gc --owner-tag`
+    removes the runs that carry it. Valtrion reads nothing else from it."""
+    tag = os.environ.get("GDV_OWNER_TAG", "").strip()
+    return {"ownerTag": tag[:200]} if tag else {}
+
+
 # -- hosts ------------------------------------------------------------------------------------------------------------------
 
 
@@ -642,7 +649,7 @@ def _job_start(arguments: argparse.Namespace, entry: config.HostEntry | None) ->
         cpu_counts=arguments.cpu_progress, contract_exit_codes=arguments.contract_exit_codes,
         leases=tuple(_split_lease(item) for item in arguments.lease), lease_wait_sec=_lease_wait(arguments.lease_wait), lease_ttl_sec=arguments.lease_ttl,
         owner=_owner(), purpose=f"valtrion job {arguments.label}", cleanup_paths=tuple(cleanup_paths),
-        cleanup_base=cwd if cleanup_paths else None)
+        cleanup_base=cwd if cleanup_paths else None, extra=_owner_tag_extra())
     info = jobs.start_job(request, settings.artifacts_root, domain=arguments.domain, foreground=arguments.foreground,
                           work_roots=settings.roots)
     _out(info)
@@ -963,7 +970,8 @@ def _start_pipeline(arguments: argparse.Namespace, pipeline: dict, payload: dict
         kind="pipeline", project=candidate["repo"], sha=sha, label=label, payload=payload, host=host,
         stall_sec=arguments.stall_sec, timeout_sec=arguments.timeout_sec, owner=_owner(), purpose=f"valtrion {arguments.command} {label}",
         lease_wait_sec=_lease_wait(arguments.lease_wait), protected_paths=tuple(arguments.protect), disk_wait_sec=getattr(arguments, "disk_wait", None),
-        cleanup_paths=tuple(cleanup_paths), cleanup_base=str(project_dir.resolve()) if cleanup_paths and project_dir is not None else None)
+        cleanup_paths=tuple(cleanup_paths), cleanup_base=str(project_dir.resolve()) if cleanup_paths and project_dir is not None else None,
+        extra=_owner_tag_extra())
     if not arguments.local and not arguments.host and _request_for(pipeline, base, project_dir).platform == "editor":
         placed = _offload_spec(arguments, pipeline, project_dir)
         if placed is not None:
@@ -1395,13 +1403,19 @@ def _configure_gc(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--keep-days", type=float, help="default: host.json retention.keepDays")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--protect", action="append", default=[])
+    parser.add_argument("--max-gib", type=float, help="also remove the oldest runs until the run folders fit this size (default: host.json retention.maxGiB)")
+    parser.add_argument("--owner-tag", help="remove only the runs started with this GDV_OWNER_TAG, whatever their age (the end of a session); nothing else is cleaned")
 
 
 def _gc(arguments: argparse.Namespace) -> int:
     try:
         settings = config.load_host_settings()
         days = settings.retention_days if arguments.keep_days is None else arguments.keep_days
-        report = artifacts.gc(settings.artifacts_root, days, arguments.dry_run, [Path(p) for p in arguments.protect])
+        limit = settings.retention_max_gib if arguments.max_gib is None else arguments.max_gib
+        if limit is not None and limit <= 0:
+            raise ValueError("--max-gib must be positive")
+        report = artifacts.gc(settings.artifacts_root, days, arguments.dry_run, [Path(p) for p in arguments.protect],
+                              max_bytes=None if limit is None else int(limit * 1024 ** 3), owner_tag=arguments.owner_tag or None)
     except (config.ConfigError, ValueError) as error:
         return _blocked("gc", str(error))
     verb = "would remove" if arguments.dry_run else "removed"
@@ -1409,10 +1423,16 @@ def _gc(arguments: argparse.Namespace) -> int:
         print(f"{verb} {path}")
     for path, reason in report.kept:
         print(f"kept {path}: {reason}")
+    if arguments.owner_tag:
+        print(f"{verb} {len(report.removed)} run(s) of owner tag {arguments.owner_tag!r} from {settings.artifacts_root}")
+        return constants.EXIT_PASS
     print(f"{verb} {len(report.removed)} run(s) older than {days:g} days from {settings.artifacts_root}")
-    stale = workroot.sweep(settings.roots, jobs.active_job_ids(), dry_run=arguments.dry_run, keep=jobs.kept_work_reason)
+    problems: list[str] = []
+    stale = workroot.sweep(settings.roots, jobs.active_job_ids(), dry_run=arguments.dry_run, keep=jobs.kept_work_reason, errors=problems)
     for path in stale:
         print(f"{verb} {path} (work root, abandoned by a runner that died)")
+    for problem in problems:
+        print(f"WARNING work root folder kept, it could not be removed: {problem}")
     for job_id in jobs.prune_index(settings.artifacts_root, dry_run=arguments.dry_run):  # after the run folders went: their index entries point nowhere
         print(f"{verb} job index entry {job_id}")
     built = buildcache.gc(buildcache.builds_root(), dry_run=arguments.dry_run, protect=diskspace.active_build_keys(),

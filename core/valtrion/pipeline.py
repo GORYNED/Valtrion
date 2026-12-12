@@ -799,8 +799,10 @@ def execute(pipeline: Mapping[str, Any], pipeline_path: Path | None, ctx: JobCon
         pipeline = {**pipeline, "device": {**pipeline["device"], "id": resumed.device_id}}  # the run uses the earlier install
     if resumed is not None:
         head_note.extend(resumed.notes)
+    keep_device_output = True
     try:
         host_settings = config.load_host_settings(ctx.home)
+        keep_device_output = host_settings.keep_device_output_on_pass
         cache_settings, cache_root = host_settings.result_cache, resultcache.cache_root(host_settings.work_root)
     except config.ConfigError as error:
         cache_settings, cache_root = None, None
@@ -1517,6 +1519,8 @@ def execute(pipeline: Mapping[str, Any], pipeline_path: Path | None, ctx: JobCon
                 outcome = run_on_device(adapter, device, plan_path, plan, stage, run_directory, options, ctx.cancelled, ctx.store.cancel)
                 document = assemble_result(run_id, outcome, pipeline, plan, plan_sha, device, host, unity, dirty, extra_layers, head_note,
                                            build_info, checkout_info)
+                if outcome.status == constants.PASS and not keep_device_output:
+                    _discard(run_directory / "device")  # retention.deviceOutputOnPass = "drop": a passed run keeps its result and logs only
                 runs.append(finalize_result(document, run_directory, run_directory / "result.json", include_top=True))
                 events.emit("progress", f"run {attempt}/{repeats} {outcome.status}", step=name, data={"run": attempt, "status": outcome.status})
                 ctx.flush()

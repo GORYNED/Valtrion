@@ -651,6 +651,21 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(1, len(device))
         self.assertEqual(["run-1"], sorted(p.name for p in device[0].iterdir()), "an earlier run's output is not kept as this run's evidence")
 
+    def test_a_passed_run_drops_its_device_output_when_the_host_says_so(self):
+        self.home.mkdir(parents=True, exist_ok=True)
+        (self.home / "host.json").write_text('{"retention": {"deviceOutputOnPass": "drop"}}', encoding="utf-8")
+        _, store = self.run_pipeline(self.pipeline_document(self.stages()))
+        result = self.result_of(store)
+        self.assertEqual("PASS", result["status"])
+        self.assertEqual([], self.run_folders(store, "device"))
+        self.assertFalse([a for a in result["artifacts"] if "/device/" in a["path"].replace("\\", "/")])
+        self.assertEqual(1, len(list(store.directory.glob("runs/*/result.json"))), "the run's own result stays")
+
+    def test_a_passed_run_keeps_its_device_output_by_default(self):
+        _, store = self.run_pipeline(self.pipeline_document(self.stages()))
+        self.assertEqual("PASS", self.result_of(store)["status"])
+        self.assertEqual(1, len(self.run_folders(store, "device")))
+
     def test_only_the_new_run_folders_are_copied_from_a_device_that_can_list_them(self):
         copied: list[str] = []
 

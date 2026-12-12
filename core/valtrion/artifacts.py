@@ -229,16 +229,43 @@ def _run_is_active(run: Path) -> bool:
         return True  # the runner cannot be told from the files: keep the run, as before
 
 
+def _tree_bytes(path: Path) -> int:
+    total = 0
+    for folder, _, files in os.walk(path):
+        for name in files:
+            try:
+                total += os.lstat(os.path.join(folder, name)).st_size
+            except OSError:
+                pass
+    return total
+
+
+def _owner_tag_of(run: Path) -> str | None:
+    try:
+        tag = core.read_json(run / "spec.json").get("ownerTag")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return tag if isinstance(tag, str) else None
+
+
 def gc(root: Path, keep_days: float, dry_run: bool = False, protected: Iterable[Path] = (),
-       clock: Callable[[], float] = time.time) -> CleanupReport:
-    """Remove run folders older than `keep_days`, except active, retained and protected ones. Age is the newest file time."""
+       clock: Callable[[], float] = time.time, max_bytes: int | None = None, owner_tag: str | None = None) -> CleanupReport:
+    """Remove run folders older than `keep_days`, except active, retained and protected ones. Age is the newest file time.
+    With `max_bytes`, the oldest remaining runs that may be removed also go until the run folders together fit the limit.
+    With `owner_tag`, only the runs started under that tag are considered, whatever their age (the end of a session)."""
     if keep_days < 0:
         raise ValueError("keep-days cannot be negative")
     cutoff = clock() - timedelta(days=keep_days).total_seconds()
     protected_paths = list(protected)
     removed: list[str] = []
     kept: list[tuple[str, str]] = []
+    removable: list[tuple[float, Path]] = []  # runs that survived the age rule but may go for the size limit
+    sizes: dict[Path, int] = {}
     for run in iter_runs(root):
+        if owner_tag is not None and _owner_tag_of(run) != owner_tag:
+            continue
+        if max_bytes is not None:
+            sizes[run] = _tree_bytes(run)
         if (run / RETAINED_MARKER).exists():
             kept.append((str(run), "retained"))
             continue
@@ -246,7 +273,9 @@ def gc(root: Path, keep_days: float, dry_run: bool = False, protected: Iterable[
             kept.append((str(run), "job still active"))
             continue
         newest = max((p.stat().st_mtime for p in [run, *run.iterdir()]), default=0.0)
-        if newest > cutoff:
+        if newest > cutoff and owner_tag is None:
+            if _overlap(run.resolve(), protected_paths) is None:
+                removable.append((newest, run))
             continue
         reason = _overlap(run.resolve(), protected_paths)
         if reason is not None:
@@ -259,6 +288,20 @@ def gc(root: Path, keep_days: float, dry_run: bool = False, protected: Iterable[
                 kept.append((str(run), f"could not be removed: {error}"))
                 continue
         removed.append(str(run))
+        sizes.pop(run, None)
+    if max_bytes is not None and owner_tag is None:
+        total = sum(sizes.values())
+        for _, run in sorted(removable):  # oldest first
+            if total <= max_bytes:
+                break
+            if not dry_run:
+                try:
+                    _remove(run)
+                except OSError as error:
+                    kept.append((str(run), f"could not be removed: {error}"))
+                    continue
+            removed.append(str(run))
+            total -= sizes.get(run, 0)
     if not dry_run:
         for project in [p for p in root.iterdir() if p.is_dir()] if root.is_dir() else []:
             for sha in [p for p in project.iterdir() if p.is_dir()]:
@@ -273,3 +316,26 @@ def gc(root: Path, keep_days: float, dry_run: bool = False, protected: Iterable[
             except OSError:
                 pass
     return CleanupReport(tuple(removed), tuple(kept))
+
+
+GC_STAMP = ".last-gc"
+
+
+def gc_if_due(root: Path, keep_days: float, max_bytes: int | None = None, protected: Iterable[Path] = (),
+              min_interval_sec: float = 3600.0, clock: Callable[[], float] = time.time) -> CleanupReport | None:
+    """`gc`, but at most once per `min_interval_sec` for this artifacts root (the time of the last run is the modification time of
+    `.last-gc` in the root). Called when a job ends, so old runs go without anyone starting `valtrion gc`. None: not due yet."""
+    stamp = root / GC_STAMP
+    try:
+        if clock() - stamp.stat().st_mtime < min_interval_sec:
+            return None
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return None
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        stamp.write_text("valtrion gc ran here\n", encoding="utf-8")
+    except OSError:
+        return None  # cannot record it: do not scan on every job end
+    return gc(root, keep_days, False, protected, clock, max_bytes)
