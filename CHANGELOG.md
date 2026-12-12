@@ -2,7 +2,7 @@
 
 Core (the `valtrion` Python package) and the Unity package `com.goryned.valtrion.unity` are versioned independently. The Unity changelog is in `integrations/unity/com.goryned.valtrion.unity/CHANGELOG.md`; `compat.json` lists compatible pairs.
 
-## Unreleased
+## 1.5.0 (2026-12-11)
 
 - **Old runs go without anyone starting `gc`.** A job that ends removes the run folders older than `retention.keepDays`, at most once an hour. `retention.maxGiB` caps the run folders together (the oldest go first, under pressure too), and `gc --max-gib` does the same by hand. `retention.deviceOutputOnPass: "drop"` removes the output copied from the device when a run passes; a failed run keeps it.
 - **`gc --owner-tag TAG` removes the runs of one caller.** The caller sets `GDV_OWNER_TAG` when it starts a job; Valtrion stores the string in the job's `spec.json` and uses it for nothing else.
