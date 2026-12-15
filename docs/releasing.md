@@ -12,14 +12,14 @@ Versions are final `X.Y.Z` (no `rc`/`a` suffix): the classifier is `Development 
 ## One-time setup (already done for this repository)
 
 1. **PyPI Trusted Publisher** for project `valtrion`: owner `GORYNED`, repository `Valtrion`, workflow `release.yml`, environment `pypi`. No API token is created or stored anywhere. A fork needs its own publisher (a *pending publisher* at <https://pypi.org/manage/account/publishing/> if the project does not exist yet).
-2. **GitHub Environment `pypi`** (Settings → Environments): required reviewers = the people allowed to approve a publish, deployment branches limited to `main`. The publish job waits for this approval.
+2. **GitHub Environment `pypi`** (Settings → Environments): deployment branches limited to `main`.
 3. A ruleset `release-tags` protects `core-v*` and `unity-v*` tags so they cannot be moved or deleted.
 
 ## Releasing the next version
 
 1. In a pull request, bump the version(s) and add a `## X.Y.Z` section to `CHANGELOG.md` (Core) or the Unity `CHANGELOG.md`. For Core change both `core/pyproject.toml` and `core/valtrion/__init__.py`. Update `compat.json` if the pairing changes, and the version numbers quoted in the docs. Merge it to `main`.
 2. Run **Actions → release → Run workflow** on `main` with the component and version and **dry run on** (the default). It checks that the version equals the source, runs the contract/source checks and Core tests, builds the sdist and wheel, runs `twine check --strict`, installs the wheel into a clean environment, and reports the state of PyPI, the tag and the Release. Nothing is published.
-3. Run it again with **dry run off**. For Core the order is: draft GitHub Release with the exact files → **manual approval of the `pypi` environment** → upload to PyPI by OIDC → the draft is published as the Latest release, which creates the tag at the verified commit. For Unity it creates the tag and the Release directly (not marked Latest).
+3. Run it again with **dry run off**. For Core the order is: draft GitHub Release with the exact files → upload to PyPI by OIDC → the draft is published as the Latest release, which creates the tag at the verified commit. For Unity it creates the tag and the Release directly (not marked Latest).
 4. Never create these tags by hand: the workflow refuses an existing tag. If the install docs reference a new Unity tag, release the Unity package first.
 5. Check <https://pypi.org/project/valtrion/> and the Release page.
 6. Update each machine with `pipx upgrade valtrion` (and `valtrion hosts sync` on SSH hosts), and check that `valtrion --version` shows the released version. Valtrion is installed only through pipx; remove any other copy ([install.md](install.md#one-copy-installed-by-pipx)).
