@@ -218,11 +218,11 @@ class ResultTextTests(CommandCase):
 
     @unittest.skipUnless(shutil.which("sh"), "needs a POSIX shell")
     def test_the_documented_stop_hook_line_turns_a_failure_into_exit_2_with_the_reason_on_stderr(self):
-        wrapper = '"$0" -m valtrion job start --timeout-sec 60 --watch -- "$0" -c "$1" 1>&2 || exit 2'
+        wrapper = '"$0" -m valtrion job start --timeout-sec 60 --watch -- "$0" -c "$1" 1>&2 || { echo "Check did not pass"; exit 2; }'
         env = {**os.environ, "PYTHONPATH": str(Path(cli.__file__).resolve().parents[1])}
-        for code, expected in (("raise SystemExit(1)", 2), ("pass", 0)):
+        for code, expected in (("raise SystemExit(1)", (2, "Check did not pass\n")), ("pass", (0, ""))):
             done = subprocess.run(["sh", "-c", wrapper, PYTHON, code], capture_output=True, text=True, env=env, timeout=60)
-            self.assertEqual((expected, ""), (done.returncode, done.stdout), done.stderr)
+            self.assertEqual(expected, (done.returncode, done.stdout), done.stderr)
         self.assertIn("GDV-RESULT PASS", done.stderr)
 
 

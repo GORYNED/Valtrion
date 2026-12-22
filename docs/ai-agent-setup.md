@@ -71,10 +71,10 @@ The block of step 4 is advice: an agent reads it at the start of a session and n
 **A check when the agent wants to stop.** Agents such as Claude Code run a stop hook and read its exit code: 2 sends the agent back to work with the text from stderr, while 1 and 3, which Valtrion returns for `FAIL` and for `STALL` or `TIMEOUT`, count as a broken hook and let the agent stop. Turn every result that is not `PASS` into 2 and send the output to stderr:
 
 ```sh
-valtrion job start --project my-app --label stop-check --cwd . --timeout-sec 90 --stall-sec 30 --watch -- python -m pytest 1>&2 || exit 2
+valtrion job start --project my-app --label stop-check --cwd . --timeout-sec 90 --stall-sec 30 --watch -- python -m pytest 1>&2 || { echo "Check did not pass"; exit 2; }
 ```
 
-Set the hook's own timeout above `--timeout-sec`, and keep the check short: it runs at every stop. `BLOCKED` (exit 2, for example a missing program) sends the agent back as well; when it cannot fix the cause, it depends on the agent whether it may stop after some attempts (Claude Code allows it after several blocked stops in a row).
+Keep the `echo`: with an empty stdout and "no such file" on stderr, which a failing test can print too, Claude Code takes the hook script itself for missing and lets the agent stop. Set the hook's own timeout above `--timeout-sec`, and keep the check short: it runs at every stop. `BLOCKED` (exit 2, for example a missing program) sends the agent back as well; when it cannot fix the cause, it depends on the agent whether it may stop after some attempts (Claude Code allows it after several blocked stops in a row).
 
 **A long check.** An agent's shell may stop waiting for `--watch` before the job ends. The job goes on: `valtrion job watch <job id>` follows it to its result, so do not start it again. Without `--watch`, `job start` exits 0 as soon as the job has started; that is not a result.
 
