@@ -206,7 +206,9 @@ def process_start_token(pid: int) -> str | None:
             kernel32.CloseHandle(handle)
     import subprocess
     try:
-        done = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=10, check=False)
+        # A fixed locale: `lstart` is written in the caller's language, and the runner and its watcher may have different ones.
+        done = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=10, check=False,
+                              env={**os.environ, "LC_ALL": "C"})
     except (OSError, subprocess.SubprocessError):
         return None
     text = done.stdout.strip()

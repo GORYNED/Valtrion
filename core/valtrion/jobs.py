@@ -40,6 +40,10 @@ STARTUP_WAIT_SEC = 15.0
 ADAPTER_LOG_FOLDERS = ("logs", "build-logs")  # written beside the build output by the macOS and Windows (logs) and iOS (build-logs) adapters
 STARTUP_GRACE_SEC = 120.0  # a job younger than this with no verified runner yet is still starting
 _FLUSH_INTERVAL_SEC = 1.0
+LIVENESS_AGE_SEC = 1.0  # a watcher asks whether the runner is alive only after this long without an event
+#: How much longer than the stall window a watcher waits for a runner that is alive: the runner reports progress every 15 s and a wait
+#: for a lease every 30 s, and it judges the stall of its own command, so silence between two reports is not a stall.
+ALIVE_RUNNER_GRACE_SEC = 120.0
 
 
 class JobError(Exception):
@@ -150,8 +154,10 @@ def output_users(target: Path, job_id: str, home: Path | None = None, probe: Cal
         base, paths = _declared(spec)
         for folder in filter(None, (payload.get("cwd"), payload.get("projectDir"), base)):
             used = Path(folder).resolve()
-            # Its working directory is the path, lies inside it, or contains it (it may be writing into the path right now).
-            if used == resolved or artifacts._is_within(used, resolved) or artifacts._is_within(resolved, used):
+            # Its working directory is the path, lies inside it, or contains it (it may be writing into the path right now). A folder the
+            # job was merely started from, without --cwd, may be a whole workspace: that it contains the path says nothing.
+            contains = artifacts._is_within(resolved, used) and not payload.get("cwdDefault")
+            if used == resolved or artifacts._is_within(used, resolved) or contains:
                 return f"the running job {other} works in {folder}"
         for item in paths if base is not None else []:
             declared = (base / item).resolve()
@@ -414,6 +420,10 @@ def tail_info(directory: Path, from_offset: int, root: Path | None = None, now: 
         "jobId": job["jobId"], "state": job["state"], "status": job["status"], "reason": job["reason"],
         "stallSec": job["watchdog"]["stallSec"], "timeoutSec": job["watchdog"]["timeoutSec"], "pid": job.get("pid"),
         "lines": lines, "nextOffset": next_offset, "ageSec": round(age, 3), "serverUtc": core.format_utc(now()), "dir": str(directory)}
+    if job["state"] in ("queued", "running") and not lines and age >= LIVENESS_AGE_SEC:
+        for process in _DETACHED:
+            process.poll()  # a runner this process started and that was killed stays a zombie, which looks alive, until it is asked for
+        info["runnerAlive"] = _runner_is_ours(store, job.get("pid"))
     if root is not None:
         try:
             info["relDir"] = directory.resolve().relative_to(root.resolve()).as_posix()
@@ -1380,8 +1390,9 @@ def watch(
         poll_sec: float = 2.0, unreachable_sec: float = 1800.0, sleep: Callable[[float], None] = time.sleep,
         monotonic: Callable[[], float] = time.monotonic) -> WatchOutcome:
     """Follow a job to its end. `fetch(offset)` returns a `tail_info` dict, or None when the host cannot be reached (a dropped
-    connection); it raises JobError for a permanent problem. Stall is judged from the age of the last event on the host, so
-    an unreachable host never counts as a stall; a host unreachable for `unreachable_sec` is BLOCKED (the job keeps running and
+    connection); it raises JobError for a permanent problem. Stall is judged from the age of the last event on the host (with
+    `ALIVE_RUNNER_GRACE_SEC` on top while the runner is alive, because the runner judges its own command), so an unreachable host
+    never counts as a stall; a host unreachable for `unreachable_sec` is BLOCKED (the job keeps running and
     can be resumed from the returned offset)."""
     unreachable_since: float | None = None
     while True:
@@ -1406,7 +1417,9 @@ def watch(
         if info["state"] == "cancelled":
             return WatchOutcome(constants.BLOCKED, info["reason"] or "cancelled", offset, "cancelled", info)
         window = stall_sec if stall_sec is not None else float(info["stallSec"])
-        if info["ageSec"] >= window and not info["lines"]:
-            return WatchOutcome(constants.STALL, f"no event for {info['ageSec']:.0f} s (stall window {window:g} s); the runner may be dead",
+        alive = bool(info.get("runnerAlive"))  # absent from an older host: judged by the age of the last event alone, as before
+        if info["ageSec"] >= window + (ALIVE_RUNNER_GRACE_SEC if alive else 0) and not info["lines"]:
+            cause = "the runner is alive but silent" if alive else "the runner may be dead"
+            return WatchOutcome(constants.STALL, f"no event for {info['ageSec']:.0f} s (stall window {window:g} s); {cause}",
                                 offset, info["state"], info)
         sleep(poll_sec)

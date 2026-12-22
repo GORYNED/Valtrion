@@ -13,6 +13,8 @@ When a check hangs, fails halfway or runs on another machine, all you have is te
 
 It works with any command. For Unity apps it also runs test plans inside the app and collects screenshots and metrics.
 
+**Are you an AI agent asked to set this up?** Follow the prompt in [docs/ai-agent-setup.md](docs/ai-agent-setup.md) (as plain text: <https://raw.githubusercontent.com/GORYNED/Valtrion/main/docs/ai-agent-setup.md>). Installing is not enough: its step 4 adds a short block to the project's `AGENTS.md` or `CLAUDE.md`, and without that block later sessions do not know that Valtrion is there.
+
 ## How it works
 
 1. You give Valtrion a command: your tests, a data check, or a Unity plan.
@@ -54,17 +56,18 @@ The last line is `GDV-RESULT PASS job=...` and the exit code is 0. A command tha
 valtrion job start --project demo --label hang --timeout-sec 60 --stall-sec 5 --watch -- python -c "import time; time.sleep(600)"
 ```
 
-The result is `STALL`: no progress for 5 seconds. The job directory printed at the start holds the evidence.
+The result is `STALL`: no progress for 5 seconds. Above the result line are the last lines the command printed and the path of its log.
 
 More: the [Quick Start](docs/quick-start.md) covers a real failure, a timeout and how to read the results.
 
 ## See what is running
 
 ```sh
+valtrion job list
 valtrion dashboard
 ```
 
-A page opens (and, on Windows, an icon appears in the tray) that shows what is happening right now: which Unity runs and devices are busy, how far the tests have come, how much memory and disk are left, and who is waiting. It only shows; it changes nothing. [More](docs/cli.md#dashboard).
+`job list` prints the jobs that are running or waiting now, in every project and session, and the ones that ended last. With `dashboard` a page opens (and, on Windows, an icon appears in the tray) that shows what is happening right now: which Unity runs and devices are busy, how far the tests have come, how much memory and disk are left, and who is waiting. It only shows; it changes nothing. [More](docs/cli.md#dashboard).
 
 <p align="center">
   <img src="docs/images/dashboard-overview.png" alt="The Valtrion dashboard during two Unity test runs: both Editor slots busy, two Android devices free, memory use and a progress bar for each running run." width="100%">
@@ -80,7 +83,7 @@ For Unity, change the tag at the end of the Git URL in `Packages/manifest.json` 
 
 ## Let an AI agent set it up
 
-Copy the prompt from [AI-agent setup](docs/ai-agent-setup.md) into Claude Code, Codex or another coding agent. It picks the right path for your project and reports what it verified. The [detailed guide](docs/ai-agent-setup-detailed.md) is for agents that need the full steps.
+Copy the prompt from [AI-agent setup](docs/ai-agent-setup.md) into Claude Code, Codex or another coding agent. It picks the right path for your project, leaves a short instruction for later sessions and reports what it verified. The [detailed guide](docs/ai-agent-setup-detailed.md) is for agents that need the full steps.
 
 ## What you get today
 

@@ -6,6 +6,8 @@ Core handles host selection, resource locks, supervised jobs, platform providers
 
 Use `valtrion job start -- ...` to supervise an ordinary command without Unity. It retains process status, events and console output, with timeouts and resource leases. See the Quick Start for a Python data check, including failure and timeout cases. Command jobs do not produce app-side plan results for `compare` or `report`.
 
+`valtrion job list` shows what is running or waiting now, in every project and session. If a coding agent sets Valtrion up, give it the [AI-agent setup prompt](https://github.com/GORYNED/Valtrion/blob/main/docs/ai-agent-setup.md): it also leaves a short instruction in the project, so that later sessions use Valtrion too.
+
 Unity is the first and only ready application integration. The higher-level `run` and `pipeline` workflow, project discovery, build profiles and metric comparability still have Unity-specific assumptions. Platform providers are transport and lifecycle mechanisms, not proof of another engine integration.
 
 Install with `pipx install valtrion` (update with `pipx upgrade valtrion`), or from a full repository checkout with `python tools/install.py --venv`. The Unity package is installed separately from Git with its own version; see the installation guide.

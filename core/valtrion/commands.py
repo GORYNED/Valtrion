@@ -547,7 +547,7 @@ def _configure_job(parser: argparse.ArgumentParser) -> None:
     start.add_argument("--lease", action="append", default=[], help="resource[=slots] to hold for the job (repeatable)")
     start.add_argument("--lease-wait", type=float, default=None, help="seconds to wait for a leased resource; default: leaseWaitSec of host.json, 0")
     start.add_argument("--lease-ttl", type=int, default=jobs.DEFAULT_LEASE_TTL_SEC)
-    start.add_argument("--cwd")
+    start.add_argument("--cwd", help="folder the command runs in; relative paths start at the current directory (default: the current directory)")
     start.add_argument("--cleanup", action="append", default=[], metavar="PATH",
                        help="output path, relative to --cwd, to remove when the job ends (repeatable; never a tracked file or a path outside --cwd)")
     start.add_argument("--domain", choices=("auto", "user", "gui"), default="auto",
@@ -559,8 +559,14 @@ def _configure_job(parser: argparse.ArgumentParser) -> None:
     start.add_argument("--watch", action="store_true", help="after starting, follow the job to its end")
     _add_host_options(start)
     start.add_argument("command_line", nargs=argparse.REMAINDER, help="-- command and arguments")
-    for name in ("status", "tail", "watch", "cancel"):
-        child = sub.add_parser(name)
+    listing = sub.add_parser("list", help="what is running or waiting now, in every project and session, and what ended last")
+    listing.add_argument("--json", action="store_true", help="print the jobs and the held leases as JSON")
+    listing.add_argument("--limit", type=int, default=5, help="how many ended jobs to show (default 5)")
+    _add_host_options(listing)
+    texts = {"status": "print job.json of one job", "tail": "print the events of one job from a byte offset",
+             "watch": "follow a job to its end; the exit code is its result", "cancel": "stop a job and release its leases"}
+    for name, help_text in texts.items():
+        child = sub.add_parser(name, help=help_text)
         child.add_argument("job_id")
         _add_host_options(child)
         if name in ("tail", "watch"):
@@ -590,9 +596,14 @@ def _job(arguments: argparse.Namespace) -> int:
             return _job_watch(arguments, entry)
         if entry is not None:
             return _forward(arguments, entry)
+        if action == "list":
+            return _job_list(arguments)
         directory = _job_directory(arguments.job_id)
         if action == "status":
-            _out(jobs.JobStore(directory).read_job())
+            job = jobs.JobStore(directory).read_job()
+            _out(job)
+            if job["state"] in ("queued", "running") and not jobs.job_is_live(directory, job):
+                _err(f"The runner of {arguments.job_id} is gone (killed, or lost in a reboot): the job is not running and has no result.")
         elif action == "tail":
             _out(jobs.tail_info(directory, arguments.from_offset, config.load_host_settings().artifacts_root))
         else:
@@ -607,13 +618,18 @@ def _job_start(arguments: argparse.Namespace, entry: config.HostEntry | None) ->
     command_line = arguments.command_line[1:] if arguments.command_line[:1] == ["--"] else arguments.command_line
     if not command_line or "--" not in arguments.raw_argv:
         return _blocked("job", "give the command after `--`")
+    if arguments.cleanup and not arguments.cwd:
+        return _blocked("job", "--cleanup needs --cwd: the working directory its paths are relative to")
     if entry is not None:
         extra = ["--local", "--transport", "ssh", "--selected-by", "pinned"]
         raw = _strip_host_options(arguments.raw_argv)
         split = raw.index("--")
-        raw = [item for item in raw[:split] if item != "--watch"] + extra + raw[split:]
         try:
-            result = _remote(entry, arguments, retry=False).call(raw, REMOTE_TIMEOUT_SEC)
+            target = _remote(entry, arguments, retry=False)
+            if target.cwd and not arguments.cwd:
+                extra += ["--cwd", "."]  # the remote project is where the host runs this command line
+            raw = [item for item in raw[:split] if item != "--watch"] + extra + raw[split:]
+            result = target.call(raw, REMOTE_TIMEOUT_SEC)
         except ValueError as error:
             return _blocked("job", str(error))
         if not result.ok:
@@ -626,38 +642,89 @@ def _job_start(arguments: argparse.Namespace, entry: config.HostEntry | None) ->
             arguments.job_id = started["jobId"]
             arguments.from_offset, arguments.stall_sec, arguments.poll_sec, arguments.unreachable_sec, arguments.no_collect = 0, None, 2.0, 1800.0, False
             return _job_watch(arguments, entry)
+        started = remote.extract_json_object(result.stdout) or {}
+        if "jobId" in started:
+            _started_note(started["jobId"], entry.id)
         return constants.EXIT_PASS
     settings = config.load_host_settings()
     host = {"id": core.local_host_id(), "transport": arguments.transport, "selectedBy": arguments.selected_by}
-    cwd, cleanup_paths = arguments.cwd, []
+    cwd, cleanup_paths = _job_folder(arguments), []
+    if cwd is not None and not os.path.isdir(cwd):
+        return _blocked("job", f"--cwd {arguments.cwd} is not a folder on this host")
     if arguments.cleanup:
         # Declared outputs are checked now, on the host that runs the job: a refused path is an error, the job does not start.
-        if not arguments.cwd:
-            return _blocked("job", "--cleanup needs --cwd: the working directory its paths are relative to")
         base = Path(arguments.cwd).resolve()
-        if not base.is_dir():
-            return _blocked("job", f"--cwd {arguments.cwd} is not a folder on this host")
         try:
             cleanup_paths = outputs.declare(base, arguments.cleanup)
         except outputs.OutputError as error:
             return _blocked("job", str(error))
         cwd = str(base)  # the command runs where the paths are judged, whatever the runner's own working directory is
+    payload = {"type": "command", "argv": [_job_program(command_line[0], cwd), *command_line[1:]], "cwd": cwd}
+    if cwd is not None and not arguments.cwd:
+        payload["cwdDefault"] = True  # nobody named this folder: `jobs.output_users` does not take it as a claim on all it contains
     request = jobs.JobRequest(
-        kind=arguments.kind, project=arguments.project, sha=arguments.sha, label=arguments.label,
-        payload={"type": "command", "argv": command_line, "cwd": cwd}, host=host, stall_sec=arguments.stall_sec,
-        timeout_sec=arguments.timeout_sec, progress_files=tuple(arguments.progress_file), heartbeat=arguments.heartbeat,
+        kind=arguments.kind, project=arguments.project, sha=arguments.sha, label=arguments.label, payload=payload, host=host,
+        stall_sec=arguments.stall_sec, timeout_sec=arguments.timeout_sec,
+        progress_files=tuple(_from_caller(cwd, item) for item in arguments.progress_file),
+        heartbeat=_from_caller(cwd, arguments.heartbeat) if arguments.heartbeat else None,
         cpu_counts=arguments.cpu_progress, contract_exit_codes=arguments.contract_exit_codes,
         leases=tuple(_split_lease(item) for item in arguments.lease), lease_wait_sec=_lease_wait(arguments.lease_wait), lease_ttl_sec=arguments.lease_ttl,
         owner=_owner(), purpose=f"valtrion job {arguments.label}", cleanup_paths=tuple(cleanup_paths),
         cleanup_base=cwd if cleanup_paths else None, extra=_owner_tag_extra())
     info = jobs.start_job(request, settings.artifacts_root, domain=arguments.domain, foreground=arguments.foreground,
                           work_roots=settings.roots)
+    protected = workroot.protected_location(Path(cwd)) if cwd is not None and core.local_os() == "macos" else None
+    if protected and not arguments.foreground:
+        info.setdefault("warnings", []).append(f"the job works in {cwd}, {protected}; a background job cannot answer that question")
     _out(info)
     if arguments.watch and not arguments.foreground:
         arguments.job_id = info["jobId"]
         arguments.from_offset, arguments.stall_sec, arguments.poll_sec, arguments.unreachable_sec, arguments.no_collect = 0, None, 2.0, 1800.0, False
         return _job_watch(arguments, None)
+    if not arguments.foreground and arguments.transport != "ssh":  # over SSH the caller says it
+        _started_note(info["jobId"])
     return info.get("exitCode", constants.EXIT_PASS)
+
+
+def _started_note(job_id: str, host: str = "") -> None:
+    """Without --watch, exit 0 says only that the job started; a caller must not read it as the result."""
+    _err(f"The job has started; it has no result yet. Get it with: valtrion job watch {job_id}{f' --host {host}' if host else ''}")
+
+
+def _job_folder(arguments: argparse.Namespace) -> str | None:
+    """The absolute folder the command runs in: `--cwd`, else the caller's own folder. The detached runner works in the job's run
+    folder, so a relative path has to be resolved here. None (the run folder) only for a start sent over SSH that names no folder:
+    there the current directory is just the login folder. `abspath`, not `resolve`: a `subst` drive or a link stays as it was given."""
+    if arguments.cwd:
+        return os.path.abspath(arguments.cwd)
+    return None if arguments.transport == "ssh" else os.getcwd()
+
+
+def _from_caller(folder: str | None, path: str) -> str:
+    """A path option as the caller meant it: relative to the caller's folder, like `--cwd` itself (`folder` None: see `_job_folder`)."""
+    return path if folder is None else os.path.abspath(path)
+
+
+def _job_program(program: str, folder: str | None) -> str:
+    """Windows looks for a program given as a relative path (`.venv\\Scripts\\python.exe`) from the runner's folder, not from the folder
+    the command runs in, so it is made absolute here. A plain name is left to PATH."""
+    if os.name != "nt" or folder is None or os.path.isabs(program) or not re.search(r"[\\/]", program):
+        return program
+    path = os.path.abspath(os.path.join(folder, program))
+    return next((candidate for candidate in (path, path + ".exe") if os.path.isfile(candidate)), program)
+
+
+def _job_list(arguments: argparse.Namespace) -> int:
+    from . import dashboard, jobtext
+
+    home, now = core.valtrion_home(), core.now()
+    found = dashboard.job_overview(home, now, max(arguments.limit, 0))
+    held = dashboard.leases(home, now)
+    if arguments.json:
+        _out({"jobs": found, "leases": held})
+    else:
+        print("\n".join(jobtext.job_overview(found, held, arguments.limit)))
+    return constants.EXIT_PASS
 
 
 def _job_watch(arguments: argparse.Namespace, entry: config.HostEntry | None) -> int:
@@ -680,11 +747,18 @@ def _job_watch(arguments: argparse.Namespace, entry: config.HostEntry | None) ->
     outcome = jobs.watch(fetch, lambda line: print(line, flush=True), arguments.from_offset, arguments.stall_sec, arguments.poll_sec,
                          arguments.unreachable_sec)
     note = ""
+    evidence = _job_directory(arguments.job_id) if entry is None else None
     if entry is not None and outcome.info and not arguments.no_collect and outcome.state in ("finished", "cancelled"):
         rel = outcome.info.get("relDir")
         if rel:
             pulled = remote.pull_run(remote.make_transport(entry), outcome.info["dir"], root / rel)
             note = f" collected={'yes' if pulled.ok else 'FAILED: ' + (pulled.stderr or '').strip()[:120]}"
+            evidence = root / rel if pulled.ok else None
+    if evidence is not None:
+        from . import jobtext
+
+        for line in jobtext.console_tail(evidence, outcome.status):
+            print(line)
     reason = f" reason={outcome.reason}" if outcome.reason else ""
     print(f"GDV-RESULT {outcome.status} job={arguments.job_id} offset={outcome.offset}{note}{reason}", flush=True)
     return outcome.exit_code

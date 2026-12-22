@@ -84,7 +84,7 @@ tr:last-child td{border-bottom:0}
 .status{font-weight:600;font-size:12px;border-radius:6px;padding:2px 8px;background:#0c1a2c;white-space:nowrap;display:inline-block}
 .status.PASS{color:var(--teal)}.status.FAIL,.status.TIMEOUT,.status.STALL,.status.offline{color:var(--red)}
 .status.BLOCKED,.status.NEEDS_PERMISSION{color:var(--amber)}
-.status.held,.status.running,.status.busy{color:var(--blue)}.status.free{color:var(--muted)}.status.stale{color:var(--amber)}
+.status.held,.status.running,.status.busy{color:var(--blue)}.status.free,.status.lost,.status.starting{color:var(--muted)}.status.stale,.status.waiting{color:var(--amber)}
 .empty{color:var(--muted);padding:10px 2px}
 footer{color:var(--muted);font-size:12px;text-align:center;padding:10px}
 """
@@ -162,6 +162,26 @@ function deviceSlot(d) {
   if (d.busy) { c.append(busyBar()); const m = el('div', 'meta'); m.append(el('span', '', short(d.purpose || '', 60)), el('span', '', dur(d.heldSec))); c.append(m); } else c.append(emptyBar());
   return c;
 }
+// A job that waits for a lease, disk space or a device has a live runner but does not run yet. Hosts with an older Valtrion send no `waiting`.
+const isWaiting = (j) => !!(j.active && j.waiting), isRunning = (j) => !!(j.active && !j.waiting);
+const jobState = (j) => isWaiting(j) ? 'waiting' : j.active ? 'running' : ['lost', 'starting'].includes(j.activity) ? j.activity : (j.status || j.state || '');
+function waitingCard(j) {
+  const c = el('div', 'card waiting'), w = j.waiting;
+  const h = el('div', 'head'); h.append(el('span', '', `${j.project || j.kind || 'job'} · ${j.kind || ''}`), status('waiting')); c.append(h);
+  c.append(el('div', 'title', `Waits for ${w.resource}`));
+  const chip = sessionChip(j.worktree); if (chip) c.append(chip);
+  c.append(el('div', 'sub', j.id));
+  if (w.holder) c.append(el('div', 'sub', short(w.holder, 160)));
+  c.append(emptyBar());
+  const m = el('div', 'meta'); m.append(el('span', '', w.waitedSec == null ? '' : `waiting ${dur(w.waitedSec)}`), el('span', '', `created ${dur(j.ageSec)} ago`)); c.append(m);
+  return c;
+}
+function withWaiting(running, waiting, none) {
+  const parts = [], grid = (cards) => { const g = el('div', 'grid'); cards.forEach((c) => g.append(c)); return g; };
+  parts.push(running.length ? grid(running) : el('div', 'empty', none));
+  if (waiting.length) parts.push(el('h3', '', `Waiting, not running yet · ${waiting.length}`), grid(waiting));
+  return parts;
+}
 function jobCard(j) {
   const c = el('div', 'card active');
   c.append(el('div', 'title', `${j.project || j.kind || 'job'} · ${j.kind || ''}`));
@@ -219,7 +239,7 @@ function renderView(s, h) {
   const slots = slotsOf(s);
   const total = slots.capacity || slots.unityEditor.length, busy = slots.unityEditor.filter((x) => x.state === 'held').length;
   const devs = (s.devices || []).filter((d) => d.exclusive), devBusy = devs.filter((d) => d.busy).length;
-  const active = s.jobs.filter((j) => j.active), waiting = s.leases.reduce((n, l) => n + (l.waiting || 0), 0);
+  const active = s.jobs.filter(isRunning), waiting = s.leases.reduce((n, l) => n + (l.waiting || 0), 0);
   const editors = s.unity.editors.filter((e) => !e.worker), workers = s.unity.editors.length - editors.length;
   const mach = s.machine, mem = mach.memory, free = mach.freeMemoryMiB, low = free != null && free < 2048;
   const diskUsed = mach.diskTotalGiB ? 1 - mach.diskFreeGiB / mach.diskTotalGiB : null;
@@ -240,8 +260,7 @@ function renderView(s, h) {
   fill($('slots'), cards);
 
   $('jobs-running-count').textContent = active.length || '';
-  fill($('jobs-running'), active.length ? [Object.assign(el('div', 'grid'), {})] : [el('div', 'empty', 'No background job is running.')]);
-  if (active.length) { const g = $('jobs-running').firstChild; active.forEach((j) => g.append(jobCard(j))); }
+  fill($('jobs-running'), withWaiting(active.map(jobCard), s.jobs.filter(isWaiting).map(waitingCard), 'No background job is running.'));
 
   fill($('memory'), [memoryCard(mem, mach), diskCard(mach)]);
   $('lease-count').textContent = s.leases.filter((l) => l.state === 'held').length;
@@ -249,15 +268,15 @@ function renderView(s, h) {
   $('unity-count').textContent = editors.length + (workers ? ` + ${workers} workers` : '');
   fill($('unity'), [s.unity.readable ? (editors.length ? table(['PID', 'Project', 'Mode'], editors.map((e) => [e.pid, short(baseName(e.project) || e.project, 60), [e.batch ? 'batch' : 'interactive', e.tests ? 'tests' : ''].filter(Boolean).join(' · ')])) : el('div', 'empty', 'No Unity Editor is running.')) : el('div', 'empty', 'The process list could not be read.')]);
   $('jobs-count').textContent = s.jobs.length;
-  fill($('jobs'), [table(['Job', 'Project', 'Status', 'Started', 'Reason'], s.jobs.map((j) => [short(j.id, 56), j.project, status(j.active ? 'running' : (j.status || j.state || '')), j.ageSec == null ? '' : dur(j.ageSec) + ' ago', short(j.reason, 80)]))]);
+  fill($('jobs'), [table(['Job', 'Project', 'Status', 'Started', 'Reason'], s.jobs.map((j) => [short(j.id, 56), j.project, status(jobState(j)), j.ageSec == null ? '' : dur(j.ageSec) + ' ago', short(j.reason, 80)]))]);
 }
 function hostStats(s) {
   const slots = slotsOf(s), devs = (s.devices || []).filter((d) => d.exclusive), jobs = {};
-  s.jobs.forEach((j) => { const k = j.active ? 'running' : (j.status || j.state || 'unknown'); jobs[k] = (jobs[k] || 0) + 1; });
+  s.jobs.forEach((j) => { const k = jobState(j) || 'unknown'; jobs[k] = (jobs[k] || 0) + 1; });
   return { total: slots.capacity || slots.unityEditor.length, busy: slots.unityEditor.filter((x) => x.state === 'held').length, devTotal: devs.length, devBusy: devs.filter((d) => d.busy).length,
-    active: s.jobs.filter((j) => j.active).length, waiting: s.leases.reduce((n, l) => n + (l.waiting || 0), 0), jobs, slots, devs };
+    active: s.jobs.filter(isRunning).length, waiting: s.leases.reduce((n, l) => n + (l.waiting || 0), 0), jobs, slots, devs };
 }
-const OUTCOME = { running: '#00c4ff', PASS: '#00e2ca', FAIL: '#ff6b6b', TIMEOUT: '#ff6b6b', STALL: '#ff6b6b', BLOCKED: '#f5b84c', NEEDS_PERMISSION: '#f5b84c' };
+const OUTCOME = { running: '#00c4ff', waiting: '#f5b84c', PASS: '#00e2ca', FAIL: '#ff6b6b', TIMEOUT: '#ff6b6b', STALL: '#ff6b6b', BLOCKED: '#f5b84c', NEEDS_PERMISSION: '#f5b84c' };
 function tagged(card, name) { card.insertBefore(el('div', 'hosttag', name), card.children[1]); return card; }
 function renderAll(list) {
   const ok = list.filter((h) => h.snap).map((h) => ({ h, s: h.snap, st: hostStats(h.snap) }));
@@ -270,14 +289,15 @@ function renderAll(list) {
     tile('Jobs running', active, 'background pipelines', false, 'Detached jobs on all hosts.', null, null),
     tile('Waiting in line', waiting, waiting ? 'runs waiting for a slot, project or device' : 'no run is waiting', waiting > 0, 'Runs that asked for something somebody else holds.', null, null)]);
 
-  const cards = [];
+  const cards = [], inLine = [];
   ok.forEach(({ h, st, s }) => {
     st.slots.unityEditor.filter((x) => x.state === 'held').forEach((x) => cards.push(tagged(editorSlot(x, st.total), h.name)));
     st.devs.filter((d) => d.busy).forEach((d) => cards.push(tagged(deviceSlot(d), h.name)));
-    s.jobs.filter((j) => j.active).forEach((j) => cards.push(tagged(jobCard(j), h.name)));
+    s.jobs.filter(isRunning).forEach((j) => cards.push(tagged(jobCard(j), h.name)));
+    s.jobs.filter(isWaiting).forEach((j) => inLine.push(tagged(waitingCard(j), h.name)));
   });
   $('all-running-count').textContent = cards.length || '';
-  if (cards.length) { const g = el('div', 'grid'); cards.forEach((c) => g.append(c)); fill($('all-running'), [g]); } else fill($('all-running'), [el('div', 'empty', 'Nothing is running on any host.')]);
+  fill($('all-running'), withWaiting(cards, inLine, 'Nothing is running on any host.'));
 
   const rows = list.map((h) => {
     if (!h.snap) return [h.name, h.os || '', el('span', 'sub', h.loading ? 'asking…' : (h.legacy ? h.note : (h.error ? `no answer: ${h.error}` : 'no data'))), '', '', '', '', ''];
@@ -299,7 +319,7 @@ function renderAll(list) {
   ok.forEach(({ h, s }) => s.jobs.forEach((j) => jobRows.push({ h, j })));
   jobRows.sort((a, b) => (a.j.ageSec == null ? 1e12 : a.j.ageSec) - (b.j.ageSec == null ? 1e12 : b.j.ageSec));
   $('all-jobs-count').textContent = jobRows.length;
-  fill($('all-jobs'), [table(['Host', 'Job', 'Project', 'Status', 'Started', 'Reason'], jobRows.slice(0, 40).map(({ h, j }) => [h.name, short(j.id, 56), j.project, status(j.active ? 'running' : (j.status || j.state || '')), j.ageSec == null ? '' : dur(j.ageSec) + ' ago', short(j.reason, 80)]))]);
+  fill($('all-jobs'), [table(['Host', 'Job', 'Project', 'Status', 'Started', 'Reason'], jobRows.slice(0, 40).map(({ h, j }) => [h.name, short(j.id, 56), j.project, status(jobState(j)), j.ageSec == null ? '' : dur(j.ageSec) + ' ago', short(j.reason, 80)]))]);
 }
 function hostsOf(s) {
   const list = [{ id: 'local', name: s.host.id, os: s.host.os, snap: s }];
@@ -308,7 +328,7 @@ function hostsOf(s) {
 }
 function busyCount(snap) {
   const slots = snap.slots ? snap.slots.unityEditor.filter((x) => x.state === 'held').length : snap.leases.filter((l) => l.resource.startsWith('unity-editor:') && l.state === 'held').length;
-  return snap.jobs.filter((j) => j.active).length + slots;
+  return snap.jobs.filter(isRunning).length + slots;
 }
 function renderHosts(list) {
   const total = list.reduce((n, h) => n + (h.snap ? busyCount(h.snap) : 0), 0);

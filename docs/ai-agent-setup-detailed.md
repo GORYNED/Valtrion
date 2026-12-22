@@ -38,6 +38,10 @@ Choose the path before installing an application integration
   both paths; Unity-specific steps apply only to a selected Unity project.
 
 Handover for either path
+- Leave the instruction for later sessions: add the block of step 4 of
+  docs/ai-agent-setup.md, with the exact verified command, to the instruction file
+  they load (CLAUDE.md if the project has one that does not import AGENTS.md,
+  otherwise AGENTS.md).
 - Inspect the complete diff. State changed files, source SHA, installed version,
   exact commands, exit codes, evidence paths and limits. State PASS only for
   observed evidence. Name missing tools or unavailable integration as BLOCKED.

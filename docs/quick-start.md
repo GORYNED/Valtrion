@@ -24,6 +24,9 @@ valtrion job start --project demo --label hello --timeout-sec 30 --stall-sec 10 
 Valtrion prints the job directory, follows the events and ends with:
 
 ```text
+Last lines the command printed:
+  hello
+Console log: <job directory>/console.log
 GDV-RESULT PASS job=<id> offset=<n>
 ```
 
@@ -45,7 +48,7 @@ A command that stops making progress is stopped as `STALL`, after `--stall-sec` 
 valtrion job start --project demo --label hang --timeout-sec 60 --stall-sec 5 --watch -- python -c "import time; time.sleep(600)"
 ```
 
-A command that keeps running past `--timeout-sec` ends as `TIMEOUT`. The `valtrion` exit code is 0 for `PASS`, 1 for `FAIL`, 2 for `BLOCKED` and 3 for `STALL` or `TIMEOUT`. To check a job later, use `valtrion job status <job id>` and `valtrion job tail <job id>`.
+A command that keeps running past `--timeout-sec` ends as `TIMEOUT`. The `valtrion` exit code is 0 for `PASS`, 1 for `FAIL`, 2 for `BLOCKED` and 3 for `STALL` or `TIMEOUT`. `valtrion job list` shows what is running or waiting now and what ended last. To check one job later, use `valtrion job watch <job id>` (its exit code is the result) or `valtrion job status <job id>`.
 
 A command job's `PASS` means the process exited 0, so your command must assert what you care about. It does not produce an app-side `gdv.result/1`, device evidence or metric comparison; those come from the Unity integration.
 
@@ -57,7 +60,7 @@ Run your real test command with sensible limits and the revision it checks (in P
 valtrion job start --project my-app --sha "$(git rev-parse HEAD)" --label unit-tests --cwd . --timeout-sec 900 --stall-sec 120 --watch -- python -m pytest
 ```
 
-`--sha` is a label you supply; it does not prove that the checkout is clean. A job can also hold a named resource lease (`--lease`) or run on a configured SSH host (`--host`); see the [CLI reference](cli.md) and the [trust model](trust-model.md) before using a remote host.
+The command runs in `--cwd`, or in the current folder without it. `--sha` is a label you supply; it does not prove that the checkout is clean. A job can also hold a named resource lease (`--lease`) or run on a configured SSH host (`--host`); see the [CLI reference](cli.md) and the [trust model](trust-model.md) before using a remote host.
 
 ## 5. Update
 

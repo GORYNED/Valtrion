@@ -2,6 +2,15 @@
 
 Core (the `valtrion` Python package) and the Unity package `com.goryned.valtrion.unity` are versioned independently. The Unity changelog is in `integrations/unity/com.goryned.valtrion.unity/CHANGELOG.md`; `compat.json` lists compatible pairs.
 
+## Unreleased
+
+- **Changed default: a command runs in the folder `job start` was called from.** Without `--cwd` a detached job ran in its own run folder, and a relative `--cwd` (also `--cwd .`, as the documentation showed it) was resolved from that folder, so a test command found no tests. Relative `--cwd`, `--progress-file` and `--heartbeat` now start from the caller's folder, and on Windows a relative program is found from `--cwd`; a `--cwd` that is not a folder is `BLOCKED` before a job exists. With `--host` the default is the remote project folder (the host needs this version too: `valtrion hosts sync`). A command that relied on starting in the run folder needs an explicit `--cwd`.
+- **`--watch` no longer calls a healthy job stalled.** With a stall window below about 15 s the watcher ended with `STALL` (exit 3) while the job was printing, and with one below about 30 s while it waited for a lease, because it judged only the age of the last event. It now leaves the decision to a runner that is alive and reports `STALL` itself only when the runner is gone or has written nothing for the window plus 120 s.
+- **New `valtrion job list`.** The jobs that run or wait now, in every project and session of the user, and the ones that ended last, each with its command and log folder; `--json` for programs, `--host` for another host.
+- **A job that waits for a lease is shown as waiting.** The dashboard counted and labelled it as running. It now stands apart, with what it waits for, the holder and the time; a job whose runner is gone is shown as lost. On macOS a runner is now recognized whatever the language of the terminal.
+- **The result comes with its reason.** Before the `GDV-RESULT` line, which stays the last one, `--watch` and `job watch` print the last lines of the command's output and the path of `console.log`. A `job start` without `--watch` says on stderr that there is no result yet, and `job status` says when the runner is gone. Exit codes are unchanged.
+- **The agent setup leaves an instruction in the project.** The prompt in `docs/ai-agent-setup.md` now adds a short block to `AGENTS.md` or `CLAUDE.md`, because later sessions did not know about Valtrion and ran the tests directly. The guide also shows how to use a job as a stop hook.
+
 ## 1.5.0 (2026-12-11)
 
 - **Old runs go without anyone starting `gc`.** A job that ends removes the run folders older than `retention.keepDays`, at most once an hour. `retention.maxGiB` caps the run folders together (the oldest go first, under pressure too), and `gc --max-gib` does the same by hand. `retention.deviceOutputOnPass: "drop"` removes the output copied from the device when a run passes; a failed run keeps it.
