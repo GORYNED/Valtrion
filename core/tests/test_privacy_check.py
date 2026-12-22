@@ -143,6 +143,13 @@ class BranchTests(unittest.TestCase):
         findings, _ = self.check(hashes={check_privacy.hash_term("Example Name")})
         self.assertIn("branch name", [finding.where for finding in findings])
 
+    def test_uncommitted_changes_and_new_files_are_checked_on_request(self):
+        (self.repo / "readme.txt").write_text("hello\nsee 192.168.1.9\n", encoding="utf-8")  # privacy: ok
+        (self.repo / "new.txt").write_text("see 192.168.1.9\n", encoding="utf-8")  # privacy: ok
+        self.assertEqual([], self.check()[0])
+        findings, _ = check_privacy.run("main", False, [], set(), [], uncommitted=True)
+        self.assertEqual(["readme.txt:2", "new.txt:1"], [finding.where for finding in findings])
+
     def test_a_binary_file_is_listed_for_a_person_to_look_at(self):
         (self.repo / "shot.png").write_bytes(b"\x89PNG\r\n\x1a\n\0\0\0\0binary")
         self.commit()

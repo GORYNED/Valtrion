@@ -10,6 +10,7 @@ Core (the `valtrion` Python package) and the Unity package `com.goryned.valtrion
 - **A job that waits for a lease is shown as waiting.** The dashboard counted and labelled it as running. It now stands apart, with what it waits for, the holder and the time; a job whose runner is gone is shown as lost. On macOS a runner is now recognized whatever the language of the terminal.
 - **The result comes with its reason.** Before the `GDV-RESULT` line, which stays the last one, `--watch` and `job watch` print the last lines of the command's output and the path of `console.log`. A `job start` without `--watch` says on stderr that there is no result yet, and `job status` says when the runner is gone. Exit codes are unchanged.
 - **The agent setup leaves an instruction in the project.** The prompt in `docs/ai-agent-setup.md` now adds a short block to `AGENTS.md` or `CLAUDE.md`, because later sessions did not know about Valtrion and ran the tests directly. The guide also shows how to use a job as a stop hook.
+- **The Unity guard treats a project path with a NUL as unusable on Python 3.14 too.** On Windows that version resolves such a path instead of raising an error, so an Editor outside the leases did not block the run.
 
 ## 1.5.0 (2026-12-11)
 

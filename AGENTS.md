@@ -43,7 +43,11 @@ ask the hosting service to remove it.
 
 ## Other rules
 
-- Tests: `python -m unittest discover -s tests -t .` in `core`. New behavior needs tests. A change to the Unity package needs a run in a real Editor
-  when it can be done, or the pull request says that it was not.
-- Releases follow [docs/releasing.md](docs/releasing.md). Do not merge a pull request, publish a package or tag unless the owner says so.
+- A change is done when `python tools/check.py` passes (contracts, release sources, private names and all Core tests; `--fast` leaves the tests
+  out) and the changed part was used through the installed command, as [.claude/skills/verify/SKILL.md](.claude/skills/verify/SKILL.md) describes:
+  most tests use fakes, so they do not show what a user sees. Say in the pull request what was not run.
+- One test file: `python -m unittest tests.test_NAME` in `core`. New behavior needs tests. A change to the Unity package needs a run in a real
+  Editor when it can be done, or the pull request says that it was not.
+- Releases follow [docs/releasing.md](docs/releasing.md). Do not merge a pull request, publish a package or tag unless the owner says so: a published
+  version cannot be replaced, and the release workflow makes the tags itself.
 - Keep documentation plain and short; describe what the software does, not where it was tried.
