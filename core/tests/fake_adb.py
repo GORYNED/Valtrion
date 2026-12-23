@@ -12,14 +12,14 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from valtrion.core import atomic_write_json
+from valtrion.core import atomic_write_json, read_json
 
 ROOT = Path(os.environ["FAKE_ADB_STATE"])
 STATE = ROOT / "state.json"
 
 
 def load():
-    return json.loads(STATE.read_text(encoding="utf-8"))
+    return read_json(STATE)  # another fake adb may be replacing it at this moment
 
 
 def save(state):
