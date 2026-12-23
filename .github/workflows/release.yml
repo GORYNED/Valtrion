@@ -34,6 +34,7 @@ jobs:
   verify:
     name: verify and build
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # write is needed only so the API lists draft Releases (a read-only token cannot see them); this job publishes nothing
     permissions:
       contents: write
@@ -44,13 +45,13 @@ jobs:
       - name: Releases run only from main
         run: |
           if [ "$GITHUB_REF" != "refs/heads/main" ]; then echo "Run this workflow on the main branch, not $GITHUB_REF"; exit 1; fi
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.14"
       - name: Check the requested version against the source
         id: guard
         run: |
@@ -97,7 +98,7 @@ jobs:
           echo "state: pypi=${pypi:-n/a} tag=$tag_exists release=$release"
       - name: Keep the exact files for publishing
         if: ${{ inputs.component == 'core' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist/
@@ -116,10 +117,11 @@ jobs:
     needs: verify
     if: ${{ inputs.component == 'core' && !inputs.dry_run && needs.verify.outputs.mode == 'full' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist
@@ -147,13 +149,14 @@ jobs:
     needs: [verify, draft]
     if: ${{ inputs.component == 'core' && !inputs.dry_run && needs.verify.outputs.mode == 'full' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment:
       name: pypi
       url: https://pypi.org/project/valtrion/${{ inputs.version }}/
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist
@@ -169,15 +172,16 @@ jobs:
     # Runs after a successful publish, or alone in "finalize" mode (PyPI has the version, only the Release is missing).
     if: ${{ always() && inputs.component == 'core' && !inputs.dry_run && (needs.pypi.result == 'success' || (needs.verify.result == 'success' && needs.verify.outputs.mode == 'finalize')) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.14"
       - name: Download the draft's files and prove they are what PyPI holds
         env:
           GH_TOKEN: ${{ github.token }}
@@ -207,6 +211,7 @@ jobs:
     needs: verify
     if: ${{ inputs.component == 'unity' && !inputs.dry_run }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:

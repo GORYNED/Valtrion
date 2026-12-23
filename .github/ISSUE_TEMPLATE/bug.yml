@@ -1,0 +1,74 @@
+name: Bug report
+description: Report a defect you can reproduce
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report a security vulnerability privately, not with this form (see SECURITY.md).
+        Issues are public: remove credentials, user names, private paths and real project, device and machine names.
+
+  - type: input
+    id: version
+    attributes:
+      label: Valtrion version
+      description: Run `valtrion --version`. For a Unity problem add the version of the package and of the Editor.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      description: Run `python --version`.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include the exit code and the last lines of the output.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The exact commands and the smallest made-up plan or configuration that shows the problem.
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Output of `valtrion doctor`, and the parts of `console.log` that matter. Remove private data first.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: This is not a security vulnerability.
+          required: true
+        - label: I removed secrets and private data from this report.
+          required: true

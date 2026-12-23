@@ -164,25 +164,24 @@ class ParallelAcquisitionTests(unittest.TestCase):
             "import os, sys, time\n"
             "from pathlib import Path\n"
             "from valtrion import lease\n"
-            "home, log, index, capacity = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], int(sys.argv[4])\n"
+            "home, logs, index, capacity = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], int(sys.argv[4])\n"
             "manager = lease.LeaseManager(home)\n"
             "result = manager.acquire_slot('unity-editor', capacity, 'o' + index, 's' + index, 60, 'test', os.getpid(), wait_sec=90, poll_sec=0.02)\n"
             "if not result.acquired:\n"
             "    sys.exit(3)\n"
-            "with open(log, 'a') as handle:\n"
-            "    handle.write('%d 1\\n' % time.time_ns())\n"
+            "entered = time.time_ns()\n"
             "time.sleep(0.15)\n"
-            "with open(log, 'a') as handle:\n"
-            "    handle.write('%d 0\\n' % time.time_ns())\n"
+            "(logs / index).write_text('%d 1\\n%d 0\\n' % (entered, time.time_ns()))\n"
             "manager.release(result.lease.resource, 's' + index, os.getpid())\n")
-        log = self.home / "events.log"
+        logs = self.home / "events"  # a file per process: appends of several processes to one file can overwrite each other on Windows
+        logs.mkdir()
         package_root = str(Path(lease.__file__).resolve().parent.parent)
         environment = {**os.environ, "PYTHONPATH": package_root}
-        processes = [subprocess.Popen([sys.executable, "-c", code, str(self.home), str(log), str(index), str(self.CAPACITY)],
+        processes = [subprocess.Popen([sys.executable, "-c", code, str(self.home), str(logs), str(index), str(self.CAPACITY)],
                                       env=environment) for index in range(6)]
         codes = [process.wait(timeout=180) for process in processes]
         self.assertEqual([0] * 6, codes)
-        events = sorted(tuple(int(part) for part in line.split()) for line in log.read_text().splitlines())
+        events = sorted(tuple(int(part) for part in line.split()) for log in logs.iterdir() for line in log.read_text().splitlines())
         # An exit is stamped before its release and an entry after its acquire, so sorting by time never overcounts.
         current = peak = 0
         for _, change in events:

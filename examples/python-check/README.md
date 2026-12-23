@@ -6,12 +6,12 @@ The check rejects duplicate product SKUs and invalid quantities/prices, then cal
 
 ## Run the check
 
-From the repository root, install Core with `python tools/install.py --venv --home .valtrion-home`. Use the absolute CLI path printed by the installer if it differs from the examples below.
+Run these commands from the repository root. The first one installs Core into `.valtrion-home`; the last line the installer prints is the path of the command.
 
 Windows PowerShell:
 
 ```powershell
-$valtrion = (Resolve-Path .valtrion-home/.valtrion/core/0.7.4/Scripts/valtrion.exe).Path
+$valtrion = python tools/install.py --venv --home .valtrion-home | Select-Object -Last 1
 $python = (Get-Command python).Source
 $root = (Get-Location).Path
 $sha = git rev-parse HEAD
@@ -24,7 +24,7 @@ $LASTEXITCODE
 macOS / Linux shell:
 
 ```sh
-VALTRION="$PWD/.valtrion-home/.valtrion/core/0.7.4/bin/valtrion"
+VALTRION="$(python3 tools/install.py --venv --home .valtrion-home | tail -n 1)"
 PYTHON="$(python3 -c 'import sys; print(sys.executable)')"
 ROOT="$PWD"
 SHA="$(git rev-parse HEAD)"
@@ -34,7 +34,7 @@ export GDV_WORK_ROOT="$ROOT/.valtrion-home/demo-work"
 echo "$?"
 ```
 
-Expected: `GDV-RESULT PASS`, exit 0, and `Checked 2 products; inventory value 2150 cents` in the run's `console.log`. `--cwd` is required for these relative file paths: detached jobs otherwise use their run folder as the working directory. These environment variables persist in this shell; use a separate shell or restore previous values afterward.
+Expected: `GDV-RESULT PASS`, exit 0, and `Checked 2 products; inventory value 2150 cents` in the run's `console.log`. The relative file paths are found from `--cwd`; without it a job runs in the folder it was started from. These environment variables persist in this shell; use a separate shell or restore previous values afterward.
 
 ## Inspect retained evidence
 

@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("check_privacy", REPOSITORY / "tools" / "check_privacy.py")
@@ -67,6 +69,33 @@ class NameTests(unittest.TestCase):
 
     def test_a_name_of_the_private_list_is_found_in_any_case(self):
         self.assertEqual(["private-term"], rules("About ZZ-Secret-Thing today", terms=["zz-secret-thing"]))
+
+    def test_the_copyright_line_is_allowed_only_as_a_whole_line(self):
+        notice = check_privacy.COPYRIGHT_NOTICE
+        name = notice[notice.index("(", notice.index("GORYNED")) + 1:-1]
+        hashes = {check_privacy.hash_term(name)}
+        self.assertEqual([], rules(notice, hashes))
+        for text in (name, "by " + name, notice + " and others", "see: " + notice):
+            self.assertEqual(["private-term"], rules(text, hashes))
+
+    def test_the_current_and_the_older_private_list_are_both_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            files = {".goryned/private-terms.txt": "new", ".valtrion/private-terms.txt": "older", "a/list": "given", "b/list": "given older"}
+            with mock.patch.object(check_privacy.Path, "home", return_value=home), mock.patch.dict(os.environ):
+                os.environ.pop("GORYNED_PRIVATE_TERMS", None)
+                os.environ.pop("VALTRION_PRIVATE_TERMS", None)
+                self.assertEqual([], check_privacy.load_private_terms())
+                for name, term in files.items():
+                    (home / name).parent.mkdir()
+                    (home / name).write_text(term + "\n", encoding="utf-8")
+                self.assertEqual(["new", "older"], check_privacy.load_private_terms())
+                os.environ["GORYNED_PRIVATE_TERMS"] = str(home / "a" / "list")
+                self.assertEqual(["given", "older"], check_privacy.load_private_terms())
+                os.environ["VALTRION_PRIVATE_TERMS"] = str(home / "b" / "list")
+                self.assertEqual(["given", "given older"], check_privacy.load_private_terms())
+                os.environ["GORYNED_PRIVATE_TERMS"] = str(home / "missing")
+                self.assertEqual(["given older"], check_privacy.load_private_terms())
 
     def test_the_private_list_file_ignores_comments_and_blank_lines(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -142,6 +171,13 @@ class BranchTests(unittest.TestCase):
         self.commit()
         findings, _ = self.check(hashes={check_privacy.hash_term("Example Name")})
         self.assertIn("branch name", [finding.where for finding in findings])
+
+    def test_uncommitted_changes_and_new_files_are_checked_on_request(self):
+        (self.repo / "readme.txt").write_text("hello\nsee 192.168.1.9\n", encoding="utf-8")  # privacy: ok
+        (self.repo / "new.txt").write_text("see 192.168.1.9\n", encoding="utf-8")  # privacy: ok
+        self.assertEqual([], self.check()[0])
+        findings, _ = check_privacy.run("main", False, [], set(), [], uncommitted=True)
+        self.assertEqual(["readme.txt:2", "new.txt:1"], [finding.where for finding in findings])
 
     def test_a_binary_file_is_listed_for_a_person_to_look_at(self):
         (self.repo / "shot.png").write_bytes(b"\x89PNG\r\n\x1a\n\0\0\0\0binary")

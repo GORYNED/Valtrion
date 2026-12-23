@@ -9,9 +9,9 @@ Current implementation, known gaps and intended work; this is not a release sche
 - Unity package: development-only plan runner, custom steps, built-in steps, probes, heartbeat and structured results.
 - Versioned JSON schemas and valid/invalid fixtures shared by Core and Unity contract tests.
 - Installation from PyPI (Core) and a release tag (Unity package), SSH host synchronization, project discovery and Core/Unity compatibility checks.
-- CI configuration for Core on Windows, macOS and Linux with Python 3.10 through 3.13, plus contract checks and tests without Unity/mobile tooling.
+- CI configuration for Core on Windows, macOS and Linux with Python 3.10 through 3.15 (the versions between on Linux only), plus contract checks and tests without Unity/mobile tooling.
 
-Implementation is not a claim that every platform passed an end-to-end run on the current commit. See the [release-readiness record](docs/release-readiness.md) for the checks actually completed and publication blockers.
+Implementation is not a claim that every platform passed an end-to-end run on the current commit. A pull request says what was run for it; the [release-readiness record](docs/release-readiness.md) is the history of the first public release.
 
 ## KNOWN GAPS
 
@@ -22,7 +22,7 @@ Implementation is not a claim that every platform passed an end-to-end run on th
 - The standalone `install`, `launch`, `push`, `pull`, `screenshot` and `logs` CLI commands are reserved placeholders. Use `run` and `pipeline`.
 - There is no Linux player provider or app-side runner for another engine.
 - Command jobs work without Unity, but do not generate `gdv.result/1` app results. Project discovery (`unityProject`, `GDV_UNITY_PROJECT`), profiles and comparison keys still have Unity assumptions; `run` and `pipeline` are not a general application integration API.
-- There is no dedicated vulnerability-reporting contact or response-time commitment. See [SECURITY.md](SECURITY.md).
+- There is no response-time commitment for vulnerability reports. See [SECURITY.md](SECURITY.md).
 
 ## INTENDED
 
@@ -30,7 +30,7 @@ Implementation is not a claim that every platform passed an end-to-end run on th
 
 - Record reproducible installation and Unity integration checks from fresh environments, including platform-specific prerequisites and blockers.
 - Maintain a tested platform matrix and an upgrade procedure for compatible Core/Unity pairs.
-- Establish private vulnerability reporting and a sustainable support policy.
+- Establish a sustainable support policy.
 - Decide whether to distribute signed or integrity-checked release artifacts. Publication requires a separate maintainer decision.
 
 ## Out of scope for now

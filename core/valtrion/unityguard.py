@@ -227,7 +227,9 @@ def _project_candidates(arguments: str) -> list[list[str]]:
 
 def project_key(path: "Path | str", os_name: str) -> str:
     """`path` in the form two spellings of one project folder share: resolved (links followed), NFC, and lower-cased where the file
-    system ignores case (as the `unity-project` lease names it)."""
+    system ignores case (as the `unity-project` lease names it). A path with a NUL raises ValueError."""
+    if "\0" in str(path):  # `realpath` of Python 3.14 on Windows returns such a path instead of raising
+        raise ValueError("embedded null character in path")
     resolved = unicodedata.normalize("NFC", os.path.normcase(os.path.realpath(path)))
     return resolved.lower() if os_name in ("windows", "macos") else resolved
 

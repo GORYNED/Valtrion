@@ -61,9 +61,12 @@ class StartTests(unittest.TestCase):
         self.assertIsNone(progresswindow.start(Path("unity.log"), "t", "d", enabled=False))
 
     def test_a_start_that_fails_is_no_window_and_no_error(self) -> None:
-        with mock.patch.object(progresswindow.subprocess, "Popen", side_effect=OSError("no")), \
-                mock.patch.object(progresswindow.os, "name", "nt"):
+        windows = mock.Mock(wraps=os)  # only this module sees "nt": pathlib before Python 3.12 picks its class from os.name
+        windows.name = "nt"
+        with mock.patch.object(progresswindow.subprocess, "Popen", side_effect=OSError("no")) as popen, \
+                mock.patch.object(progresswindow, "os", windows):
             self.assertIsNone(progresswindow.start(Path("unity.log"), "t", "d"))
+        popen.assert_called_once()
 
     def test_finish_writes_the_status_for_a_running_window(self) -> None:
         folder = Path(tempfile.mkdtemp(prefix="valtrion-progress-test-"))

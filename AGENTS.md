@@ -33,7 +33,7 @@ python tools/check_privacy.py --text-file pr.md   # a pull request title and bod
 ```
 
 The script holds no private name. It finds user folders, e-mail addresses, private addresses and device ids by pattern, and it reads two lists of
-names: a plain one outside the repository (`~/.valtrion/private-terms.txt`, or the file named by `VALTRION_PRIVATE_TERMS`; keep your own real
+names: a plain one outside the repository (`~/.goryned/private-terms.txt`, or the file named by `GORYNED_PRIVATE_TERMS`; keep your own real
 project, device and host names there) and `tools/privacy-terms.sha256`, which holds only hashes. To add a name to the shared list run
 `python tools/check_privacy.py --hash "Name"` and put the line in that file; never write the name itself into the repository. Images cannot be
 read by the script: it lists them so that you look at them.
@@ -41,9 +41,17 @@ read by the script: it lists them so that you look at them.
 If something was pushed by mistake, say so at once: a commit stays reachable by its hash after the branch is rewritten, so the owner may need to
 ask the hosting service to remove it.
 
+## When a change is done
+
+- All local checks pass: `python tools/check.py` (contracts, release sources, private names and all Core tests; `--fast` leaves the tests out).
+- The changed part was really used, not only tested with fakes: [.claude/skills/verify/SKILL.md](.claude/skills/verify/SKILL.md) says how.
+- The pull request says what was run, what was not run and why.
+- The required checks on GitHub are green.
+- Do not merge, publish or tag unless the owner says so. A published version cannot be replaced.
+
 ## Other rules
 
-- Tests: `python -m unittest discover -s tests -t .` in `core`. New behavior needs tests. A change to the Unity package needs a run in a real Editor
-  when it can be done, or the pull request says that it was not.
-- Releases follow [docs/releasing.md](docs/releasing.md). Do not merge a pull request, publish a package or tag unless the owner says so.
+- One test file: `python -m unittest tests.test_NAME` in `core`. New behavior needs tests. A change to the Unity package needs a run in a real
+  Editor when it can be done, or the pull request says that it was not.
+- Releases follow [docs/releasing.md](docs/releasing.md); the release workflow makes the tags itself.
 - Keep documentation plain and short; describe what the software does, not where it was tried.

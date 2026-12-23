@@ -79,14 +79,12 @@ class PruneTests(CacheCase):
         outside = self.base / "outside"
         outside.mkdir()
         (outside / "keep.txt").write_text("data", encoding="utf-8")
-        newest = self.copy("com.example.One", "z", 0)
+        newest = self.copy("com.example.One", "z", -1)  # newer than the link, whose own time Windows cannot set
         link = self.cache / "com.example.One" / "link"
         try:
             link.symlink_to(outside, target_is_directory=True)
         except OSError:
             self.skipTest("symlinks are not available")
-        stamp = time.time() - 30 * 86400
-        os.utime(link, (stamp, stamp), follow_symlinks=False)
         report = devicecache.prune(self.cache, 1)
         self.assertTrue((outside / "keep.txt").exists())
         self.assertTrue(newest.exists())

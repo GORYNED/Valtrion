@@ -39,7 +39,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Sequence
 
-from . import checkout, compare, diskspace, gitworktree, nowindow
+from . import checkout, compare, diskspace, gitworktree, nowindow, supervise
 
 POINTER_MAX_BYTES = 1024
 POINTER_VERSION = b"version https://git-lfs.github.com/spec/v1"
@@ -103,13 +103,37 @@ INDEX_WRITERS = frozenset({"update-index"})
 KILL_GRACE_SEC = 5.0
 
 
+class _Child(subprocess.Popen):
+    """On an interrupt `communicate` waits for the rest of its timeout, which is below zero when the step has just run out. Python 3.10 on
+    Windows takes that as no limit and waits until the child ends."""
+
+    def _wait(self, timeout):
+        return super()._wait(timeout=None if timeout is None else max(0.0, timeout))
+
+
+def _stop(process: subprocess.Popen) -> None:
+    """Stop `process` and what it started. On Windows a killed `git` leaves `git-lfs` running, so its tree is killed. Elsewhere `git` passes
+    the signal on to `git-lfs`, which a kill would not do, so it is asked to end first."""
+    try:
+        if os.name == "nt":
+            supervise.kill_process_tree(process.pid)
+        else:
+            process.terminate()
+        process.wait(KILL_GRACE_SEC)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    finally:
+        process.kill()  # nothing happens when it has ended
+        process.wait()
+
+
 def _run(command: Sequence[str], cwd: Path, stdin: bytes | None, timeout: float, protect: bool) -> tuple[int, bytes, bytes]:
     """Run `command` and wait for it in short steps, so an interrupt of this process (KeyboardInterrupt, `unity run`'s `Interrupted`)
-    is raised within `WAIT_STEP_SEC`, not when the child ends. On an interrupt the child is terminated, then killed, and the interrupt
+    is raised within `WAIT_STEP_SEC`, not when the child ends. On an interrupt the child is stopped (`_stop`) and the interrupt
     raised again, unless `protect`: an index-writing git command is then waited for until it ends by itself (its timeout still
-    applies) before the interrupt is raised. Returns (exit code, stdout, stderr); exit code 124 is a timeout (the child was killed)."""
-    process = subprocess.Popen(list(command), cwd=cwd, stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=_environment(), **nowindow.OPTIONS)
+    applies) before the interrupt is raised. Returns (exit code, stdout, stderr); exit code 124 is a timeout (the child was stopped)."""
+    process = _Child(list(command), cwd=cwd, stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,
+                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=_environment(), **nowindow.OPTIONS)
     deadline = time.monotonic() + timeout
     pending = stdin
     interrupt: BaseException | None = None
@@ -120,7 +144,7 @@ def _run(command: Sequence[str], cwd: Path, stdin: bytes | None, timeout: float,
         except subprocess.TimeoutExpired:
             pending = None
             if time.monotonic() >= deadline:
-                process.kill()
+                _stop(process)
                 out, err = process.communicate()
                 if interrupt is not None:
                     raise interrupt
@@ -130,12 +154,7 @@ def _run(command: Sequence[str], cwd: Path, stdin: bytes | None, timeout: float,
             if protect:
                 interrupt = interrupt or stop
                 continue
-            process.terminate()
-            try:
-                process.wait(KILL_GRACE_SEC)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
+            _stop(process)
             raise
     if interrupt is not None:
         raise interrupt

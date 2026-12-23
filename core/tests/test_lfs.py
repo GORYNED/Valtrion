@@ -385,16 +385,60 @@ class InterruptTests(LfsTestCase):
         self.addCleanup(timer.cancel)
 
     def test_a_slow_fetch_is_stopped_at_once_by_an_interrupt(self):
-        marker = self.base / "survived"
-        slow = [sys.executable, "-c", "import sys, time; time.sleep(3); open(sys.argv[1], 'w').write('x')", str(marker)]
+        # The child sleeps far longer than the limit below, so a slow machine is not taken for a wait until the child ends.
+        slow = (sys.executable, "-c", "import time; time.sleep(60)")
+        children = []
+        real = lfs._Child
+
+        def start(*arguments, **options):
+            children.append(real(*arguments, **options))
+            return children[-1]
+
         started = time.monotonic()
-        with mock.patch.object(lfs, "LFS_COMMAND", tuple(slow)):
+        with mock.patch.object(lfs, "LFS_COMMAND", slow), mock.patch.object(lfs, "_Child", start):
             self.interrupt_after(0.5)
             with self.assertRaises(KeyboardInterrupt):
                 lfs.run_lfs(self.base, ["fetch"])
-        self.assertLess(time.monotonic() - started, 2.5, "the interrupt did not wait for the child")
-        time.sleep(3.5)
-        self.assertFalse(marker.exists(), "the fetch was stopped, not left running")
+        self.assertLess(time.monotonic() - started, 20, "the interrupt did not wait for the child")
+        self.assertEqual(1, len(children))
+        self.assertIsNotNone(children[0].poll(), "the fetch was stopped, not left running")
+
+    def program_with_a_child(self):
+        """A stand-in for `git lfs`: a program that waits for the one it started, which writes to a file as long as it runs."""
+        beat = self.base / "beat"
+        inner = f"import time\nfor _ in range(600):\n open({str(beat)!r}, 'a').write('x')\n time.sleep(0.1)"
+        return beat, (sys.executable, "-c", f"import subprocess, sys; subprocess.run([sys.executable, '-c', {inner!r}])")
+
+    def assertStopped(self, beat):
+        size = beat.stat().st_size
+        self.assertGreater(size, 0)
+        time.sleep(1)
+        self.assertEqual(size, beat.stat().st_size, "the program below the stopped one still runs")
+
+    @unittest.skipUnless(os.name == "nt", "elsewhere git itself passes the signal on")
+    def test_an_interrupt_stops_the_program_that_git_started(self):
+        beat, command = self.program_with_a_child()
+        with mock.patch.object(lfs, "LFS_COMMAND", command):
+            self.interrupt_after(3)
+            with self.assertRaises(KeyboardInterrupt):
+                lfs.run_lfs(self.base, ["fetch"])
+        self.assertStopped(beat)
+
+    @unittest.skipUnless(os.name == "nt", "elsewhere git itself passes the signal on")
+    def test_a_timeout_stops_the_program_that_git_started(self):
+        beat, command = self.program_with_a_child()
+        started = time.monotonic()
+        code, _, _ = lfs._run(command, self.base, None, 3, protect=False)
+        self.assertEqual(124, code)
+        self.assertLess(time.monotonic() - started, 30, "the output pipe held by the inner program did not keep the call")
+        self.assertStopped(beat)
+
+    def test_a_time_below_zero_is_no_time_and_not_no_limit(self):
+        child = lfs._Child([sys.executable, "-c", "import time; time.sleep(20)"])
+        self.addCleanup(child.wait)
+        self.addCleanup(child.kill)
+        with self.assertRaises(subprocess.TimeoutExpired):
+            child._wait(timeout=-0.1)
 
     def test_an_index_writer_is_finished_not_killed_by_an_interrupt(self):
         marker = self.base / "finished"

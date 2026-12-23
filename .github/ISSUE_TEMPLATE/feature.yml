@@ -1,0 +1,45 @@
+name: Feature request
+description: Propose a new capability or an improvement
+title: "[Feature]: "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or goal
+      description: What should become possible or easier, and for whom?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+
+  - type: textarea
+    id: compatibility
+    attributes:
+      label: Compatibility impact
+      description: Could this change commands, exit codes, documents or defaults that existing users rely on?
+
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Area
+      options:
+        - Jobs and results
+        - Devices and builds
+        - Unity package
+        - Dashboard
+        - Other hosts
+        - Documentation
+        - Installation / release
+        - Other
+    validations:
+      required: true

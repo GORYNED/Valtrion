@@ -53,4 +53,4 @@ Leases are advisory locks between sessions of one host. They keep two runs from 
 
 ## Secrets
 
-Valtrion has no credential store and asks for no credentials. Signing uses the identities already in the user's keychain. Plans, pipelines, results, events and logs are plain files that may be collected, stored and shared: do not put secrets in them, and do not print secrets from a build method or a plan step. Results record, among other things, the host id, the device class and artifact paths; leases record an owner.
+Valtrion has no credential store and asks for no credentials. Signing uses the identities already in the user's keychain. Plans, pipelines, results, events and logs are plain files that may be collected, stored and shared: do not put secrets in them, and do not print secrets from a build method or a plan step. The same holds for command lines: `job.json` and the events keep them, and `valtrion job list` shows those of every session of the user. Results record, among other things, the host id, the device class and artifact paths; leases record an owner.

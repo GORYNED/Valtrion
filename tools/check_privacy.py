@@ -5,16 +5,20 @@ names (`Game`, `Example Phone`, `build-pc`, `dev`). This script holds no private
 
 1. Patterns that are never right in a public file: a user's folder (`C:\\Users\\<name>\\`, `/Users/<name>/`, `/home/<name>/`), a private network
    address, an e-mail address, an iOS device id with a real-looking part.
-2. Names you list in a file that is NOT in the repository: `$VALTRION_PRIVATE_TERMS`, else `~/.valtrion/private-terms.txt` (one name per line, any
-   case, `#` starts a comment). Keep real project, device and host names there.
+2. Names you list in a file that is NOT in the repository: `$GORYNED_PRIVATE_TERMS`, else `~/.goryned/private-terms.txt` (one name per line, any
+   case, `#` starts a comment). Keep real project, device and host names there. The older `$VALTRION_PRIVATE_TERMS`, else
+   `~/.valtrion/private-terms.txt`, is read as well.
 3. Names listed as hashes in `tools/privacy-terms.sha256`: one `sha256` of a normalized name per line (lowercase letters and digits, the words
    of a name joined: `Example-Name` becomes `examplename`). The text is cut into words, every run of up to four words is joined and hashed, so
    a name written `Example Name`, `example-name` or `ExampleName` is found without the repository ever holding it. Make a line with
    `python tools/check_privacy.py --hash "Example Name"`. (A hash hides a name from a reader, not from someone who tries guesses.)
 
 What is checked: the lines a branch adds (`--base`, default `origin/main`), its commit messages, its branch name, and any text you give with
-`--text-file` (a pull request title and body; an issue or a comment, with `--no-branch`). `--all` checks every tracked text file instead. Images and other binary files cannot be read:
-they are listed, and a person must look at them (a screenshot needs its names masked). A line may end with `privacy: ok` to be skipped.
+`--text-file` (a pull request title and body; an issue or a comment, with `--no-branch`). `--uncommitted` adds the changes and new files that are
+not committed yet. `--unpushed REF` checks every commit of REF that no remote has, one by one: a line that a later commit removes is still
+published by the push. `--all` checks every tracked text file instead. Images and other binary files cannot be read:
+they are listed, and a person must look at them (a screenshot needs its names masked). A line may end with `privacy: ok` to be skipped;
+the copyright line of the license is allowed as a whole line.
 
 Exit code 0: nothing found. 1: something found (what and where, never the private name itself). 2: the check could not run.
 Standard library only; Python 3.10 or newer.
@@ -29,12 +33,15 @@ import os
 import re
 import subprocess
 import sys
+from itertools import chain
 from pathlib import Path
 from typing import Iterable, Iterator, Sequence
 
 ROOT = Path(__file__).resolve().parent.parent
 HASH_FILE = ROOT / "tools" / "privacy-terms.sha256"
 SKIP_MARK = "privacy: ok"
+#: The owner chose this line for the license, which cannot carry the mark. Only the whole line is allowed, not the name in it.
+COPYRIGHT_NOTICE = "Copyright (c) 2026 GORYNED (Egor Tomashin)"  # privacy: ok
 MAX_WORDS = 4
 TEXT_LIMIT = 2_000_000
 
@@ -80,22 +87,26 @@ def load_hashes(path: Path = HASH_FILE) -> set[str]:
     return {line.strip().lower().removeprefix("sha256:") for line in lines if line.strip() and not line.lstrip().startswith("#")}
 
 
-def private_terms_path() -> Path:
-    given = os.environ.get("VALTRION_PRIVATE_TERMS")
-    return Path(given).expanduser() if given else Path.home() / ".valtrion" / "private-terms.txt"
+def private_terms_paths() -> list[Path]:
+    """The current list and the older one: both are read, so no name is lost when a new list is started."""
+    return [Path(given).expanduser() if (given := os.environ.get(f"{name}_PRIVATE_TERMS")) else Path.home() / f".{name.lower()}" / "private-terms.txt"
+            for name in ("GORYNED", "VALTRION")]
 
 
 def load_private_terms(path: Path | None = None) -> list[str]:
-    try:
-        lines = (path or private_terms_path()).read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return []
-    return [line.strip().lower() for line in lines if line.strip() and not line.lstrip().startswith("#")]
+    terms: list[str] = []
+    for source in [path] if path else private_terms_paths():
+        try:
+            lines = source.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            continue
+        terms += [line.strip().lower() for line in lines if line.strip() and not line.lstrip().startswith("#")]
+    return terms
 
 
 def check_text(text: str, where: str, hashes: set[str], terms: Sequence[str]) -> list[Finding]:
     """Findings in one piece of text (a line, a commit message). `where` says where it is from."""
-    if SKIP_MARK in text:
+    if SKIP_MARK in text or text.strip() == COPYRIGHT_NOTICE:
         return []
     found: list[Finding] = []
     for pattern in (_WINDOWS_USER, _POSIX_USER):
@@ -145,12 +156,14 @@ def git(*arguments: str) -> str:
     return done.stdout
 
 
-def added_lines(base: str) -> Iterator[tuple[str, int, str]]:
-    """(file, line number, text) of every line the branch adds to `base`."""
-    path, number = "", 0
-    for line in git("diff", "--unified=0", "--no-color", "--no-ext-diff", f"{base}...HEAD").splitlines():
-        if line.startswith("+++ "):
-            path = line[6:] if line.startswith("+++ b/") else ""
+def added_lines(*command: str) -> Iterator[tuple[str, int, str]]:
+    """(file, line number, text) of every line added in the output of `git diff` or, with the commit before the file, `git log`."""
+    path, number, commit = "", 0, ""
+    for line in git(*command, "--unified=0", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/").splitlines():
+        if line.startswith("commit "):
+            commit = line[7:] + " "
+        elif line.startswith("+++ "):
+            path = commit + line[6:] if line.startswith("+++ b/") else ""
         elif line.startswith("@@"):
             match = re.search(r"\+(\d+)", line)
             number = int(match.group(1)) - 1 if match else 0
@@ -169,8 +182,8 @@ def binary_files(base: str) -> list[str]:
     return changed
 
 
-def tracked_text(limit: int = TEXT_LIMIT) -> Iterator[tuple[str, int, str]]:
-    for name in git("ls-files").splitlines():
+def text_lines(names: Iterable[str], limit: int = TEXT_LIMIT) -> Iterator[tuple[str, int, str]]:
+    for name in names:
         path = ROOT / name
         try:
             if path.stat().st_size > limit:
@@ -184,19 +197,29 @@ def tracked_text(limit: int = TEXT_LIMIT) -> Iterator[tuple[str, int, str]]:
             yield name, number, line
 
 
-def run(base: str | None, everything: bool, text_files: Iterable[Path], hashes: set[str], terms: Sequence[str]) -> tuple[list[Finding], list[str]]:
+def run(base: str | None, everything: bool, text_files: Iterable[Path], hashes: set[str], terms: Sequence[str], uncommitted: bool = False,
+        unpushed: Iterable[str] = ()) -> tuple[list[Finding], list[str]]:
     findings: list[Finding] = []
     binaries: list[str] = []
     if everything:
-        lines = tracked_text()
+        lines = text_lines(git("ls-files").splitlines())
     elif base:
-        lines = added_lines(base)
+        lines = added_lines("diff", f"{base}...HEAD")
         for number, message in enumerate(git("log", "--format=%B%x00", f"{base}..HEAD").split("\0"), 1):
             findings += check_text(message, f"commit message {number}", hashes, terms)
         findings += check_text(git("rev-parse", "--abbrev-ref", "HEAD").strip(), "branch name", hashes, terms)
         binaries = binary_files(base)
     else:
         lines = iter(())
+    if uncommitted:
+        new = git("ls-files", "--others", "--exclude-standard", "-z").split("\0")
+        lines = chain(lines, added_lines("diff", "HEAD"), text_lines(name for name in new if name))
+    for ref in unpushed:
+        commits = (ref, "--not", "--remotes")
+        lines = chain(lines, added_lines("log", "--patch", "--format=commit %h", *commits))
+        for message in git("log", "--format=%h%n%B%x00", *commits).split("\0"):
+            commit, _, body = message.strip().partition("\n")
+            findings += check_text(body, f"message of commit {commit}", hashes, terms)
     for name, number, line in lines:
         findings += check_text(line, f"{name}:{number}", hashes, terms)
     for path in text_files:
@@ -210,6 +233,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--base", default="origin/main", help="check what this branch adds to BASE (default origin/main)")
     parser.add_argument("--all", action="store_true", help="check every tracked text file instead of the branch's changes")
     parser.add_argument("--no-branch", action="store_true", help="check only the --text-file texts (an issue, a comment), not a branch")
+    parser.add_argument("--uncommitted", action="store_true", help="also check changes and new files that are not committed yet")
+    parser.add_argument("--unpushed", metavar="REF", action="append", default=[], help="also check each commit of REF that no remote has")
     parser.add_argument("--text-file",type=Path, action="append", default=[], help="also check this text (a pull request title and body)")
     parser.add_argument("--hash", metavar="NAME", help="print the line for tools/privacy-terms.sha256 for NAME and exit")
     arguments = parser.parse_args(argv)
@@ -218,12 +243,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     hashes, terms = load_hashes(), load_private_terms()
     try:
-        findings, binaries = run(None if arguments.all or arguments.no_branch else arguments.base,arguments.all, arguments.text_file, hashes, terms)
+        findings, binaries = run(None if arguments.all or arguments.no_branch else arguments.base,arguments.all, arguments.text_file, hashes, terms,
+                                 arguments.uncommitted, arguments.unpushed)
     except (RuntimeError, OSError) as error:
         print(f"The privacy check could not run: {error}", file=sys.stderr)
         return 2
     sources = f"{len(hashes)} hashed name(s)" + (f", {len(terms)} name(s) of your private list" if terms else
-                                                  f", no private list ({private_terms_path()} does not exist: only the patterns and the hashes were used)")
+                                                  f", no private list ({private_terms_paths()[0]} does not exist: only the patterns and the hashes were used)")
     for finding in findings:
         print(finding)
     for name in binaries:

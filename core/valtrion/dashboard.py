@@ -20,6 +20,7 @@ SCHEMA = "gdv.dashboard/1"
 RECENT_JOBS = 30
 EVENT_TAIL_BYTES = 512 * 1024
 COMMAND_LIMIT = 300
+_LEASE_TIMES = re.compile(r" since \S+, renewed \S+, ttl \d+s")  # of `LeaseRecord.describe`: noise when the holder is shown in one line
 _PROJECT_PATH = re.compile(r'-projectPath\s+("([^"]+)"|(\S+))', re.IGNORECASE)
 
 
@@ -99,26 +100,74 @@ def _progress(directory: Path) -> dict:
     phase = None
     message = None
     elapsed = None
+    waiting: dict | None = None
+    phase_waits = False
     for event in _event_lines(directory / "events.jsonl"):
         kind = event.get("type")
         step = event.get("step")
+        data = event.get("data") if isinstance(event.get("data"), dict) else {}
         if kind == "step.started" and step:
             steps[step] = "running"
+            waiting = None
         elif kind == "step.finished" and step:
             steps[step] = str(event.get("status") or "done")
+            waiting = None
+        elif kind in ("lease.acquired", "job.finished"):
+            waiting, phase_waits = None, False  # a pipeline keeps its `waiting-build` phase for the checkout that follows the leases
+        elif kind == "log" and data.get("resource") and data.get("holder"):  # the notice a job writes while it waits for a lease
+            resource = str(data["resource"])
+            holder = _LEASE_TIMES.sub("", str(data["holder"]).removeprefix(f"{resource} is "))
+            waiting = {"resource": resource, "holder": holder, "utc": event.get("utc"), "waitedSec": data.get("waitedSec") or 0}
         elif kind == "progress":
-            data = event.get("data") if isinstance(event.get("data"), dict) else {}
-            if data.get("phase"):
-                phase = str(data["phase"])
+            if "phase" in data:
+                phase = str(data["phase"]) if data["phase"] else None
+                waiting, phase_waits = None, (phase or "").startswith("waiting-")
             if data.get("elapsedSec") is not None:
                 elapsed = data["elapsedSec"]
             message = event.get("message") or message
+    if waiting is None and phase is not None and phase_waits:
+        waiting = {"resource": phase[len("waiting-"):], "holder": None, "utc": None, "waitedSec": None}
     current = next((name for name, state in reversed(list(steps.items())) if state == "running"), None)
     return {"steps": [{"step": name, "status": state} for name, state in steps.items()], "currentStep": current, "phase": phase,
-            "message": message, "elapsedSec": elapsed}
+            "message": message, "elapsedSec": elapsed, "waiting": waiting}
+
+
+def _activity(directory: Path, job: dict, active: bool, waiting: dict | None, now: datetime) -> str:
+    """What to call a job: `running`, `waiting` (for a lease, disk space or a device), `starting`, `lost` (its runner is gone, so its
+    recorded `running` is not true any more) or `ended`."""
+    if job.get("state") not in ("queued", "running"):
+        return "ended"
+    if active:
+        return "waiting" if waiting else "running"
+    try:
+        return "starting" if jobs.job_is_live(directory, job, now=lambda: now) else "lost"
+    except (OSError, ValueError, KeyError, TypeError):
+        return "lost"
+
+
+def job_overview(home: Path, now: datetime, limit: int) -> list[dict]:
+    """For `job list`: every job that has not ended (newest first), then the `limit` that ended last. With the log folder and the command
+    of each, which the dashboard's snapshot leaves out: it is sent between hosts, and a command line may hold more than it should."""
+    unfinished, ended = [], []
+    for entry in _entries_newest_first(home):
+        pointer = _read(entry)
+        job = _read(Path(pointer["dir"]) / "job.json") if pointer and "dir" in pointer else None
+        if job is None:
+            continue
+        if job.get("state") in ("queued", "running"):
+            unfinished.append(entry)
+        else:
+            ended.append((str(job.get("updatedUtc") or ""), entry))
+    ended.sort(key=lambda item: item[0], reverse=True)
+    return _job_items([*unfinished, *(entry for _, entry in ended[:limit])], now, details=True)
 
 
 def job_list(home: Path, now: datetime, limit: int = RECENT_JOBS) -> list[dict]:
+    """The `limit` jobs started last."""
+    return _job_items(_entries_newest_first(home)[:limit], now)
+
+
+def _entries_newest_first(home: Path) -> list[Path]:
     folder = home / "jobs"
     if not folder.is_dir():
         return []
@@ -128,8 +177,12 @@ def job_list(home: Path, now: datetime, limit: int = RECENT_JOBS) -> list[dict]:
             entries.append((entry.stat().st_mtime, entry))
         except OSError:
             continue
+    return [entry for _, entry in sorted(entries, key=lambda item: item[0], reverse=True)]
+
+
+def _job_items(entries: list[Path], now: datetime, details: bool = False) -> list[dict]:
     result = []
-    for _, entry in sorted(entries, key=lambda item: item[0], reverse=True)[:limit]:
+    for entry in entries:
         pointer = _read(entry)
         if pointer is None or "dir" not in pointer:
             continue
@@ -152,6 +205,13 @@ def job_list(home: Path, now: datetime, limit: int = RECENT_JOBS) -> list[dict]:
             "stallSec": (job.get("watchdog") or {}).get("stallSec"), "timeoutSec": (job.get("watchdog") or {}).get("timeoutSec"),
             "lastProgressSec": _age_sec((job.get("watchdog") or {}).get("lastProgressUtc"), now)}
         item.update(_progress(directory))
+        if not running:
+            item["waiting"] = None
+        elif item["waiting"] and item["waiting"]["utc"]:  # the notice is written every 30 s: add the time since
+            item["waiting"]["waitedSec"] = round(item["waiting"]["waitedSec"] + (_age_sec(item["waiting"]["utc"], now) or 0), 1)
+        item["activity"] = _activity(directory, job, item["active"], item["waiting"], now)
+        if details:
+            item["dir"], item["command"] = str(directory), " ".join(str(part) for part in job.get("command") or [])[:COMMAND_LIMIT]
         spec = _read(directory / "spec.json") or {}
         item["worktree"] = core.worktree_label((spec.get("payload") or {}).get("projectDir") if isinstance(spec.get("payload"), dict) else None)
         if item["active"]:
