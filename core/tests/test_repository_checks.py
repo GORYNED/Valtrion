@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -98,7 +99,7 @@ class PushTests(unittest.TestCase):
     def test_a_push_that_comes_first_is_read(self):
         for command in ("git push", "git push -u origin", "git -c a.b=c push", "git --no-pager push", "git push 2>&1 | tail -5",
                         "git push > log.txt && gh pr create", "# publish\ngit push", "git push -o ci.skip origin", "git push --repo origin",
-                        "git \\\n  push"):
+                        "git \\\n  push", "git push # note\ngh pr create"):
             self.assertEqual((self.HERE, ["HEAD"]), self.find(command), command)
         for command in ("git -C other push", "cd other && git push", "cd other; git push", 'git -C "other" push', "cd other\ngit push"):
             self.assertEqual((self.HERE / "other", ["HEAD"]), self.find(command), command)
@@ -109,10 +110,14 @@ class PushTests(unittest.TestCase):
         for command in ("git add -A && git commit -m x && git push", "git checkout other; git push", "git status\ngit push", "(cd a && git push)",
                         "cd a && git pull; cd b && git push", "cd - ; git push", "if true; then git push; fi", "timeout -k 5 60 git push",
                         "A=1 git push", "out=$(git push)", "{ git push; }", "git push; git commit -m x; git push", "git --git-dir=x push",
-                        "git commit -F - <<'EOF'\nit's done\nEOF\ngit push", "# don't\ntrue; git push; echo 'x'", "true | xargs git push"):
+                        "git commit -F - <<'EOF'\nit's done\nEOF\ngit push", "# don't\ntrue; git push; echo 'x'", "true | xargs git push",
+                        "git -C $(git rev-parse --show-toplevel) push", "git -C $(a $(b)) push", "echo `git push`",
+                        "git add -A && git -C ${REPO} push", "git commit -m $'don\\'t x' && git push && echo 'ok'",
+                        "git commit -am x && git -C /My\\ Dir push", "true; C:\\\\Git\\\\git.exe push"):
             with self.assertRaises(hook.Unclear, msg=command):
                 self.find(command)
-        for command in ("$out = git push", "try { git push } catch { throw }", "if ($?) { git push }", "true; & 'C:\\Git\\git.exe' push"):
+        for command in ("$out = git push", "try { git push } catch { throw }", "if ($?) { git push }", "true; & 'C:\\Git\\git.exe' push",
+                        "git -C (git rev-parse --show-toplevel) push", "git commit -m @' \nx\n'@; git push"):
             with self.assertRaises(hook.Unclear, msg=command):
                 self.find(command, powershell=True)
 
@@ -126,16 +131,25 @@ class PushTests(unittest.TestCase):
     def test_what_is_pushed(self):
         for command, refs in (("git push -u origin a +b:c", ["a", "b"]), ("git push --all", ["--branches"]), ("git push --mirror", ["--all"]),
                               ("git push --tags", ["HEAD", "--tags"]), ("git push origin a --tags", ["a", "--tags"]),
-                              ("git push origin 'refs/heads/*'", ["--branches"]), ("git push origin :", ["--branches"]),
+                              ("git push origin 'refs/heads/*'", ["--branches"]),
+                              ("git push origin 'refs/tags/*'", ["--tags"]), ("git push origin 'refs/*'", ["--all"]), ("git push origin :", ["--branches"]),
                               ("git push origin tag v9", ["v9"]), ("git push origin -o x a", ["a"]),
                               ("git push origin :gone", []), ("git push origin --delete gone", [])):
             self.assertEqual((self.HERE, refs), self.find(command), command)
 
     def test_other_commands_are_not_a_push(self):
-        for command in ("git status", "git stash push", 'git commit -m "git push"', "echo git push", "git log --grep push", "",
+        for command in ("git status", "git stash push", "git -C $(pwd) stash push", "git -C ${A} status # git push", "(git status)",
+                        "cat <<\\EOF\ngit push\nEOF", "cat <<'END-OF-FILE'\ngit push\nEND-OF-FILE", 'git commit -m "git push"', "echo git push", "git log --grep push", "",
                         "cat > a.md <<'EOF'\ncd project\ngit push\nEOF", "git commit -m \"$(cat <<'EOF'\nit's\n\ngit push is checked\nEOF\n)\""):
             self.assertIsNone(self.find(command), command)
-        self.assertIsNone(self.find("git commit -m @'\nit's\ngit push\n'@", powershell=True))
+        for command in ("git commit -m @'\nit's\ngit push\n'@", "<# git push #> git status"):
+            self.assertIsNone(self.find(command, powershell=True), command)
+        self.assertEqual((self.HERE, ["HEAD"]), self.find("git push *>&1", powershell=True))
+
+    def test_a_long_command_is_read_quickly(self):
+        started = time.monotonic()
+        self.assertEqual(0, hook.count_pushes("cat <<'EOF' > a.cpp\n" + "std::cout << value << other;\n" * 5000 + "(" * 5000, False))
+        self.assertLess(time.monotonic() - started, 10)
 
 
 class PushedCommitsTests(unittest.TestCase):
@@ -198,8 +212,13 @@ class PushedCommitsTests(unittest.TestCase):
         self.git("tag", "x", "other")
         self.assertEqual(2, self.push("git push --tags")[0])
 
+    def test_a_branch_named_like_a_folder_is_checked(self):
+        self.git("checkout", "-q", "-b", "tools")
+        self.commit("a.txt", "fine\n")
+        self.assertEqual((0, ""), self.push("git push origin tools"))
+
     def test_a_folder_that_cannot_be_found_stops_the_push(self):
-        for command in ("git -C missing push", 'cd "$FOLDER" && git push'):
+        for command in ("git -C missing push", 'cd "$FOLDER" && git push', "git -C `pwd` push"):
             code, reason = self.push(command)
             self.assertEqual(2, code, command)
             self.assertIn("folder", reason)

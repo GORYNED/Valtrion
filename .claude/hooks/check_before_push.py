@@ -21,6 +21,7 @@ import re
 import shlex
 import subprocess
 import sys
+from bisect import bisect_right
 from pathlib import Path
 
 CHECK = Path(__file__).resolve().parents[2] / "tools" / "check_privacy.py"
@@ -34,11 +35,14 @@ _CHANGE_FOLDER = {"cd", "chdir", "pushd", "sl", "set-location", "push-location"}
 _PRINT = {"echo", "printf", "write-output", "write-host", "grep", "rg", "select-string"}
 #: Options of `git push` that push many refs, and what `git log` calls these refs.
 _MANY = {"--all": "--branches", "--branches": "--branches", "--mirror": "--all", "--tags": "--tags"}
-_HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)(\w+)\1([^\n]*)\n(?:.*?\n)??[ \t]*\2[ \t]*$", re.DOTALL | re.MULTILINE)
-_HERE_STRING = re.compile(r"@(['\"])\n.*?\n\1@", re.DOTALL)
+_HEREDOC = re.compile(r"""(?<!<)<<-?[ \t]*(?:\\?(\w+)|'([^'\n]+)'|"([^"\n]+)")""")
+_HERE_STRING = re.compile(r"@(['\"])[ \t]*\n.*?\n\1@", re.DOTALL)
 #: A quoted text, a comment or an escaped character, in the order in which they stand.
-_BASH_TEXT = re.compile(r"""'[^']*'|"(?:\\.|[^"\\])*"|(?:^|(?<=\s))\#[^\n]*|\\.""", re.DOTALL)
-_POWERSHELL_TEXT = re.compile(r"""'[^']*'|"(?:`.|[^"`])*"|(?:^|(?<=\s))\#[^\n]*|`.""", re.DOTALL)
+_BASH_TEXT = re.compile(r"""\$'(?:\\.|[^'\\])*'|'[^']*'|"(?:\\.|[^"\\])*"|(?:^|(?<=\s))\#[^\n]*|\\.""", re.DOTALL)
+_POWERSHELL_TEXT = re.compile(r"""<\#.*?\#>|'[^']*'|"(?:`.|[^"`])*"|(?:^|(?<=\s))\#[^\n]*|`.""", re.DOTALL)
+#: What the shell replaces inside a command, the innermost first; it can be a command itself.
+_INNER = re.compile(r"\$?\(([^()]*)\)")
+_BACKTICKS = re.compile(r"`([^`]*)`")
 
 
 class Unclear(Exception):
@@ -56,18 +60,53 @@ def _after_options(words: list[str], index: int) -> int:
     return index
 
 
+def _without_heredocs(command: str) -> str:
+    lines = command.split("\n")
+    places: dict[str, list[int]] = {}
+    for index, line in enumerate(lines):
+        places.setdefault(line.strip(), []).append(index)
+    kept, index = [], 0
+    while index < len(lines):
+        kept.append(lines[index])
+        for match in _HEREDOC.finditer(lines[index]):
+            ends = places.get(match.group(1) or match.group(2) or match.group(3), [])
+            after = bisect_right(ends, index)
+            index = ends[after] if after < len(ends) else index
+        index += 1
+    return "\n".join(kept)
+
+
+def _without_comments(command: str, powershell: bool) -> str:
+    return (_POWERSHELL_TEXT if powershell else _BASH_TEXT).sub(lambda match: "" if match.group(0)[0] in "#<" else match.group(0), command)
+
+
 def count_pushes(command: str, powershell: bool) -> int:
-    """How often `git push` stands in the command, outside quoted texts and comments."""
+    """How often `git push` stands in the command, outside quoted texts and comments. `Q` stands for a text that does not matter."""
     def plain(match: re.Match[str]) -> str:
         text = match.group(0)
-        if text[0] not in "'\"":
-            return "" if text[0] == "#" else text
-        return "git" if _is_git(text[1:-1]) else "Q"
+        if text[0] in "#<":
+            return ""
+        if text[0] in "'\"":
+            return "git" if _is_git(text[1:-1]) else "Q"
+        if text[0] == "$" or not (text[1].isalnum() or text[1] in "._-/\\"):  # `$'...'`, or an escaped space or sign
+            return "Q"
+        return text[1].replace("\\", "/")
 
-    command = _HERE_STRING.sub("Q", command) if powershell else _HEREDOC.sub(r"\3", command)
+    def take_out(match: re.Match[str]) -> str:
+        parts.append(match.group(1))
+        return "Q"
+
+    parts: list[str] = []
+    command = _HERE_STRING.sub("Q", command) if powershell else _without_heredocs(command)
     command = (_POWERSHELL_TEXT if powershell else _BASH_TEXT).sub(plain, command)
+    command = re.sub(r"\$\{[^{}]*\}", "Q", command)
+    if not powershell:
+        command = _BACKTICKS.sub(take_out, command)
+    found = 1
+    while found:
+        command, found = _INNER.subn(take_out, command)
     count = 0
-    for part in re.split(r"[;|&\n(){}]", command):
+    for part in re.split(r"[;|&\n(){}]", "\n".join([command, *parts])):
         words = part.split()
         if words and words[0].lower() not in _PRINT:
             places = (_after_options(words, index + 1) for index, word in enumerate(words) if _is_git(word))
@@ -97,7 +136,7 @@ def _statements(command: str, powershell: bool) -> list[tuple[list[str], str]]:
         elif token and not token.strip(";&|()<>\n"):
             if "<" in token or ">" in token:  # a redirection: `2>&1`, `> file`
                 skip = True
-                if words and words[-1].isdigit():
+                if words and (words[-1].isdigit() or powershell and words[-1] == "*"):
                     words.pop()
             elif powershell and token == "&" and not words:
                 pass  # the call operator: `& "C:\...\git.exe" push`
@@ -128,7 +167,8 @@ def _sources(words: list[str]) -> list[str]:
     refs = [word.lstrip("+") for word in named[1:] if word != "tag"]  # the first one is the remote
     if "--delete" in words or "-d" in words:
         return []
-    sources = ["--branches" if ref == ":" or "*" in ref else ref.split(":")[0] for ref in refs]
+    sources = [ref.split(":")[0] if "*" not in ref and ref != ":" else "--tags" if ref.startswith("refs/tags/")
+               else "--all" if ref.startswith("refs/*") else "--branches" for ref in refs]
     if not refs and set(many) <= {"--tags"}:
         sources = ["HEAD"]
     return [source for source in sources if source] + many
@@ -138,9 +178,8 @@ def find_push(command: str, cwd: Path, powershell: bool = False) -> tuple[Path, 
     """(folder, what is pushed) when the command is a push, None when it has none. Raises Unclear for a push that cannot be read for sure."""
     command = command.replace("\r\n", "\n")
     command = command.replace("`\n", " ") if powershell else command.replace("\\\n", "")
-    command = re.sub(r"\A(?:\s*#[^\n]*\n)*\s*", "", command)
     count = count_pushes(command, powershell)
-    statements = _statements(command, powershell)
+    statements = _statements(_without_comments(command, powershell).strip(), powershell)
     folder = cwd
     words, after = statements[0]
     if words and words[0].lower() in _CHANGE_FOLDER and after in ("&&", ";", "\n") and len(statements) > 1:
@@ -203,6 +242,8 @@ def main() -> int:
     output = io.StringIO()
     with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
         code = check.main(["--no-branch", *(f"--unpushed={source}" for source in sorted(set(sources)))])
+    if code == 2:
+        return stop("the privacy check could not run.\n" + output.getvalue())
     if code != 0:
         return stop("the privacy check did not pass. Change the commit that is named: a new commit on top would still publish it.\n"
                     + output.getvalue())

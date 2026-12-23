@@ -5,6 +5,7 @@ import importlib.util
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -114,6 +115,11 @@ class NameTests(unittest.TestCase):
             path = Path(folder) / "h.sha256"
             path.write_text("# comment\nsha256:ABC123\ndef456\n\n", encoding="utf-8")
             self.assertEqual({"abc123", "def456"}, check_privacy.load_hashes(path))
+
+    def test_a_long_line_is_checked_quickly(self):
+        started = time.monotonic()
+        self.assertEqual(["email"], rules("a1" * 100_000 + " someone@real-company.com"))  # privacy: ok
+        self.assertLess(time.monotonic() - started, 10)
 
     def test_normalising_joins_the_words(self):
         self.assertEqual("examplename2", check_privacy.normalize("Example-Name_2"))

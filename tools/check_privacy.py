@@ -58,7 +58,7 @@ PRIVATE_NETWORKS = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/
 
 _WINDOWS_USER = re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+([\w.-]+)", re.IGNORECASE)
 _POSIX_USER = re.compile(r"(?<![\w.-])/(?:Users|home)/([\w.-]+)", re.IGNORECASE)
-_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})")
+_EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})")
 _IPV4 = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3})(?![\d.])")
 _UDID = re.compile(r"\b([0-9A-F]{8})-([0-9A-F]{16})\b")
 _WORD = re.compile(r"[A-Za-z0-9]+")
@@ -154,7 +154,7 @@ def check_text(text: str, where: str, hashes: set[str], terms: Sequence[str]) ->
 def git(*arguments: str) -> str:
     # Without quotePath=false git writes a file name that is not ASCII as "\\320\\267...". The output is decoded here and not by `text=True`,
     # which would turn a carriage return inside a line into a new line.
-    done = subprocess.run(["git", "-c", "core.quotePath=false", *arguments], cwd=ROOT, capture_output=True, check=False)
+    done = subprocess.run(["git", "-c", "core.quotePath=false", "-c", "log.showRoot=true", *arguments], cwd=ROOT, capture_output=True, check=False)
     if done.returncode != 0:
         raise RuntimeError(f"git {' '.join(arguments[:2])} failed: {done.stderr.decode('utf-8', 'replace').strip()[:200]}")
     return done.stdout.decode("utf-8", "replace")
@@ -163,7 +163,7 @@ def git(*arguments: str) -> str:
 def added_lines(*command: str) -> Iterator[tuple[str, int, str]]:
     """(file, line number, text) of every line added in the output of `git diff` or, with the commit before the file, `git log`."""
     path, number, commit, removed, added = "", 0, "", 0, 0
-    for line in git(*command, "--unified=0", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/").split("\n"):
+    for line in git(*command, "--unified=0", "--inter-hunk-context=0", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "--").split("\n"):
         if added and line.startswith("+"):  # the header of the hunk says how many lines follow: `+++ x` can be one of them
             number, added = number + 1, added - 1
             yield path, number, line[1:]
@@ -222,7 +222,7 @@ def run(base: str | None, everything: bool, text_files: Iterable[Path], hashes: 
     for ref in unpushed:
         commits = (ref, "--not", "--remotes")
         lines = chain(lines, added_lines("log", "--patch", "--format=commit %h", *commits))
-        for message in git("log", "--format=%h%n%B%x00", *commits).split("\0"):
+        for message in git("log", "--format=%h%n%B%x00", *commits, "--").split("\0"):
             commit, _, body = message.strip().partition("\n")
             findings += check_text(body, f"message of commit {commit}", hashes, terms)
     for name, number, line in lines:
