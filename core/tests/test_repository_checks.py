@@ -55,7 +55,9 @@ class CheckTests(unittest.TestCase):
             self.assertEqual(1, check.main(["--fast"]))
         output.flush()
         text = output.buffer.getvalue().decode("cp1252")
-        self.assertIn("the reason", text)
+        self.assertIn("--- check_release.py\nthe reason", text)
+        self.assertIn("--- check_privacy.py\n", text, "its list of images is shown when it passes too")
+        self.assertNotIn("--- check_contracts.py", text)
         self.assertIn("15 tests (6 skipped)", text)
         self.assertEqual("FAILED: check_release.py", text.splitlines()[-1])
 

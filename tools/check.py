@@ -67,7 +67,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="backslashreplace")  # a piped Windows console encoding cannot hold every character
     failed = [outcome for outcome in outcomes if not outcome.passed]
-    for outcome in failed:
+    for outcome in outcomes:
+        if outcome.passed and outcome.name != "check_privacy.py":  # that one also lists the images a person must look at
+            continue
         print(f"--- {outcome.name}\n{outcome.output.strip()}\n")
     slowest = max(outcomes, key=lambda outcome: outcome.seconds)
     print(f"{len(outcomes)} checks, {sum(outcome.tests for outcome in outcomes)} tests "

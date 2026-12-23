@@ -2,7 +2,7 @@
 
 Install the CLI, add the Unity package to a project, then run a small plan in the Editor. This checks the integration; it does not test your game's behavior or prove anything about a physical device.
 
-You need Git, Python 3.10 or newer with `venv` and `pip`, and a licensed Unity Editor matching your project's `ProjectSettings/ProjectVersion.txt`. The package declares Unity 6000.6 or newer. See [release readiness](release-readiness.md) for the versions actually tested. Public HTTPS cloning and UPM Git installation need no GitHub account or token; private forks require existing access.
+You need Git, Python 3.10 or newer with `venv` and `pip`, and a licensed Unity Editor matching your project's `ProjectSettings/ProjectVersion.txt`. The package declares Unity 6000.6 or newer. The repository's own test project uses Unity 6000.7.0f1 with Test Framework 1.9.0. Public HTTPS cloning and UPM Git installation need no GitHub account or token; private forks require existing access.
 
 ## 1. Install the CLI
 
@@ -45,7 +45,7 @@ In the Unity project, merge the following into `Packages/manifest.json`. Preserv
 }
 ```
 
-The package version is pinned by the release tag, so the project stays reproducible. You can also add the same URL in Window → Package Manager → + → Add package from git URL, then keep `com.unity.test-framework`. Keep an existing compatible Test Framework version; 1.8.0 is the repository's tested version. Since package 0.11.0 (the tag above is 1.0.0) the helper assembly `Valtrion.Unity.PlayModeTests` is an ordinary package assembly: leave out `testables`, and your test runs contain only your own tests. Projects that stay on package 0.10.x still need `"testables": ["com.goryned.valtrion.unity"]` for the test helper used below, which also brings the package's own tests into your test runs. When you upgrade an existing project to 0.11.0, remove `com.goryned.valtrion.unity` from `testables` (and the key if it is then empty) and drop any exclusion of `Valtrion.Unity.Tests` classes such as `ContractFixtureTests`; asmdef references to `Valtrion.Unity.PlayModeTests` and `editor.planAssembly` stay unchanged. To try unreleased code, point to your checkout instead with `"file:/absolute/path/to/Valtrion/integrations/unity/com.goryned.valtrion.unity"` (forward slashes; `file:C:/...` on Windows) and do not commit that absolute path. To pin an exact commit instead of a tag, use its full SHA:
+The package version is pinned by the release tag, so the project stays reproducible. You can also add the same URL in Window → Package Manager → + → Add package from git URL, then keep `com.unity.test-framework`. Keep an existing compatible Test Framework version; 1.8.0 is the version that Unity 6000.6 ships, 1.9.0 the one of Unity 6000.7. Since package 0.11.0 (the tag above is 1.0.0) the helper assembly `Valtrion.Unity.PlayModeTests` is an ordinary package assembly: leave out `testables`, and your test runs contain only your own tests. Projects that stay on package 0.10.x still need `"testables": ["com.goryned.valtrion.unity"]` for the test helper used below, which also brings the package's own tests into your test runs. When you upgrade an existing project to 0.11.0, remove `com.goryned.valtrion.unity` from `testables` (and the key if it is then empty) and drop any exclusion of `Valtrion.Unity.Tests` classes such as `ContractFixtureTests`; asmdef references to `Valtrion.Unity.PlayModeTests` and `editor.planAssembly` stay unchanged. To try unreleased code, point to your checkout instead with `"file:/absolute/path/to/Valtrion/integrations/unity/com.goryned.valtrion.unity"` (forward slashes; `file:C:/...` on Windows) and do not commit that absolute path. To pin an exact commit instead of a tag, use its full SHA:
 
 ```text
 https://github.com/GORYNED/Valtrion.git?path=integrations/unity/com.goryned.valtrion.unity#<full-reviewed-commit-sha>
@@ -69,10 +69,9 @@ If the Unity project is in a subfolder, add it: `"../../MyGame"`. Build profiles
 
 ## 4. Run in a background Editor
 
-If another Editor uses this project, wait until its owner closes it. Stop only an Editor you started. Before launching a test Editor, check the machine's other batchmode test runs and wait for the available test slot. Choose the actual Editor executable, project path, plan path and output directory. Use an output directory outside `Assets` and ignore it in Git. In these examples, run from your Unity project root.
+`valtrion unity run` finds the Editor your project requires, waits for a free Editor slot and for another run on the same project, and stops a hung Editor. If a person has this project open, wait until they close it. Use an output directory outside `Assets` and ignore it in Git. Run these commands from your Unity project root.
 
 ```powershell
-$editor = 'C:/Program Files/Unity/Hub/Editor/6000.6.7f1/Editor/Unity.exe'
 $project = (Get-Location).Path
 $out = Join-Path $project '.valtrion-results'
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -82,30 +81,30 @@ try {
     $env:GDV_PLAN = (Resolve-Path tools/valtrion/plans/smoke.plan.json).Path
     $env:GDV_OUT_ROOT = $out
     $env:GDV_RUN_ID = $runId
-    $process = Start-Process -FilePath $editor -WindowStyle Hidden -PassThru -ArgumentList "-batchmode -projectPath `"$project`" -runTests -testPlatform PlayMode -assemblyNames Valtrion.SmokeTests -testResults `"$out/$runId.xml`" -logFile `"$out/$runId.log`""
-    $process.WaitForExit()
-    $process.ExitCode
+    valtrion unity run --project-dir $project --no-cache --no-offload --timeout-sec 1800 -- `
+        -batchmode -runTests -testPlatform PlayMode -assemblyNames Valtrion.SmokeTests `
+        -testResults "$out/$runId.xml" -logFile "$out/$runId.log"
 } finally {
     $env:GDV_PLAN, $env:GDV_OUT_ROOT, $env:GDV_RUN_ID = $previous
 }
 ```
 
 ```sh
-EDITOR='/Applications/Unity/Hub/Editor/6000.6.7f1/Unity.app/Contents/MacOS/Unity'
 PROJECT="$PWD"
 OUT="$PROJECT/.valtrion-results"
 mkdir -p "$OUT"
 RUN_ID="$(python3 -c 'import uuid; print("smoke-" + uuid.uuid4().hex[:12])')"
 GDV_PLAN="$PROJECT/tools/valtrion/plans/smoke.plan.json" GDV_OUT_ROOT="$OUT" GDV_RUN_ID="$RUN_ID" \
-  "$EDITOR" -batchmode -projectPath "$PROJECT" -runTests -testPlatform PlayMode \
-  -assemblyNames Valtrion.SmokeTests -testResults "$OUT/$RUN_ID.xml" -logFile "$OUT/$RUN_ID.log"
+  valtrion unity run --project-dir "$PROJECT" --no-cache --no-offload --timeout-sec 1800 -- \
+  -batchmode -runTests -testPlatform PlayMode -assemblyNames Valtrion.SmokeTests \
+  -testResults "$OUT/$RUN_ID.xml" -logFile "$OUT/$RUN_ID.log"
 ```
 
-Replace the Editor path/version with the one your project requires; on Linux use its installed Unity binary. These are Unity Test Framework commands, not a dependency on the separate Unity CLI. Do not add `-quit`: it can exit before tests finish. Watch the run's `.log` during startup; stop only your own process tree if it stalls. For repeatable automated runs, use a supervisor with a hard timeout and a no-progress limit. The snippets generate a fresh run id to avoid accepting old results.
+The last line is `STATUS PASS` when the tests passed ([`unity run`](cli.md#unity-run) lists the other statuses). Keep `--no-cache` and `--no-offload`: the plan is named by environment variables, which are neither part of the result cache's key nor sent to another host. Name an Editor in an unusual folder with `--unity PATH`. Do not add `-quit`: it can exit before tests finish. The snippets generate a fresh run id to avoid accepting old results.
 
 Verify all three pieces of evidence:
 
-1. The process exited successfully, the run's `.xml` contains the selected test, and it passed with no failures or unexplained skips. A zero exit code alone is insufficient.
+1. The run ended `STATUS PASS`, the run's `.xml` contains the selected test, and it passed with no failures or unexplained skips. A zero exit code alone is insufficient.
 2. `.valtrion-results/<run-id>/result.json` says `status: PASS`, identifies `example.editor.smoke`, records `target.evidence: editor`, and contains the expected idle, wait and mark steps. Confirm `smoke.complete` in the captured log/step evidence. Validate the result with your installed `valtrion validate` command.
 3. Read the run's `.log` for import/compilation errors. The smoke is a wiring check; a result may list unknown candidate metadata under `unverified` because this direct test does not supply a build candidate.
 

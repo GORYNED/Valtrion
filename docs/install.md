@@ -18,7 +18,9 @@ valtrion --version
 
 ### One copy, installed by pipx
 
-Valtrion is installed and updated only through pipx. Do not use `pip install`, do not put a copy of a checkout on PATH and do not place a script by hand. If a machine has another copy (installed with `pip`, a checkout, a copied folder or a script that `valtrion` resolves to), remove it so that `valtrion` on PATH is the pipx one. Find the copies and check the result:
+This is about the `valtrion` on a machine's PATH. A copy in a virtual environment that is not on PATH (a trial, or a contributor's checkout) may stay.
+
+Valtrion is installed and updated only through pipx. Do not use `pip install` outside a virtual environment, do not put a copy of a checkout on PATH and do not place a script by hand. If a machine has another copy (installed with `pip`, a checkout, a copied folder or a script that `valtrion` resolves to), remove it so that `valtrion` on PATH is the pipx one. Find the copies and check the result:
 
 ```
 which -a valtrion      # Windows: where valtrion

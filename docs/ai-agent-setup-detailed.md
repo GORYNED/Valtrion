@@ -2,7 +2,7 @@
 
 The short copy-paste prompt is in [AI-agent setup](ai-agent-setup.md). Use this longer prompt when an agent needs every step, for example for a full Unity integration with an Editor smoke test. Paste it into an agent working in your project. It first identifies the task and project type, then chooses a command check or the Unity integration. It works with an agent that has file and command access and needs no agent-specific plugin.
 
-Installation sources, best first: Core from PyPI (`pipx install valtrion`, pin `==<version>` for shared projects); the Unity package from a release tag, `https://github.com/GORYNED/Valtrion.git?path=integrations/unity/com.goryned.valtrion.unity#unity-v0.13.0` (replace the tag with the newest `unity-vX.Y.Z` that `compat.json` pairs with the installed Core); or a reviewed checkout of Valtrion's HTTPS repository URL. A public checkout needs no GitHub account or token. Private forks require existing repository access. A missing required tool or permission is a blocker to report. The [Quick Start](quick-start.md) covers command jobs; the [Unity Quick Start](unity-quick-start.md) covers Editor integration. The [readiness record](release-readiness.md) separates observed evidence from unverified work.
+Installation sources, best first: Core from PyPI (`pipx install valtrion`, pin `==<version>` for shared projects); the Unity package from a release tag, `https://github.com/GORYNED/Valtrion.git?path=integrations/unity/com.goryned.valtrion.unity#unity-v1.0.0` (replace the tag with the newest `unity-vX.Y.Z` that `compat.json` pairs with the installed Core); or a reviewed checkout of Valtrion's HTTPS repository URL. A public checkout needs no GitHub account or token. Private forks require existing repository access. A missing required tool or permission is a blocker to report. The [Quick Start](quick-start.md) covers command jobs; the [Unity Quick Start](unity-quick-start.md) covers Editor integration.
 
 ```text
 Use Valtrion for repeatable checks in this workspace, then prove the chosen path
@@ -98,7 +98,7 @@ Install and integrate
    not commit an absolute path. Preserve existing dependencies and testables.
    For package 0.10.0 and earlier add com.goryned.valtrion.unity to testables for
    PlanTest; from 0.11.0 on PlanTest needs no testables entry (remove it). Use the project's
-   compatible Test Framework version (Valtrion's test project uses 1.8.0).
+   compatible Test Framework version (Valtrion's test project uses 1.9.0 with Unity 6000.7).
 5. Reuse suitable existing tests, or copy examples/unity-smoke into a dedicated
    Assets/Validation test folder. Its assembly is Valtrion.SmokeTests. Copy
    examples/smoke.plan.json to tools/valtrion/plans/smoke.plan.json. Avoid duplicate assembly
@@ -113,14 +113,16 @@ Verify in Unity
    project is not open elsewhere and that a test slot is available. Every
    session works in its own working copy with its own Editor; the host's
    unity-editor slots decide how many run at once (see "Several agent
-   sessions on one Unity project" in docs/ai-agent-setup.md). Start a
-   background batchmode PlayMode test with -assemblyNames Valtrion.SmokeTests
-   (or the actual reused assembly), -testResults <absolute XML> and
-   -logFile <absolute log>. Set GDV_PLAN to the copied plan's absolute path,
-   GDV_OUT_ROOT to an ignored output folder, and GDV_RUN_ID to a fresh safe run ID.
-   Use the commands in the Unity Quick Start for the current shell. Do not add -quit.
-   Supervise the complete process tree: hard timeout, a no-progress limit,
-   periodic log/result checks. Stop only processes you started if it stalls.
+   sessions on one Unity project" in docs/ai-agent-setup.md). Start the
+   batchmode PlayMode test through `valtrion unity run`, not Unity directly: an
+   Editor outside its leases blocks the runs of other sessions. Pass
+   -assemblyNames Valtrion.SmokeTests (or the actual reused assembly),
+   -testResults <absolute XML> and -logFile <absolute log>. Set GDV_PLAN to the
+   copied plan's absolute path, GDV_OUT_ROOT to an ignored output folder, and
+   GDV_RUN_ID to a fresh safe run ID. Use the commands in the Unity Quick Start
+   for the current shell, with --no-cache, --no-offload and --timeout-sec as
+   there. Do not add -quit. It stops a hung Editor itself; the last line is
+   STATUS <name>.
    If the project uses Git LFS, an agent's worktree often holds LFS pointer
    files instead of assets. `valtrion unity run` materializes them before Unity
    starts, from the host's shared LFS cache, and fetches only objects that are
@@ -152,7 +154,7 @@ Project automation and handover
     Python runner accepting --editor, --output, --assemblies and --timeout, with
     <output>/PlayMode.xml and forwarded logs. Configure tools/valtrion/profiles.json only after
     that runner exists and has been tested. Do not invent a built-in init command
-    or call the placeholder build/install/launch commands. Device builds need
+    or call the placeholder install/launch commands. Device builds need
     project-owned build methods and authorized real targets; configure and test
     those only when available and within this task's authorization.
 11. Run `valtrion validate` on the plan again, inspect the complete diff and ensure the shared
