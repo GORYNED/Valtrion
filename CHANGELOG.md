@@ -2,7 +2,7 @@
 
 Core (the `valtrion` Python package) and the Unity package `com.goryned.valtrion.unity` are versioned independently. The Unity changelog is in `integrations/unity/com.goryned.valtrion.unity/CHANGELOG.md`; `compat.json` lists compatible pairs.
 
-## Unreleased
+## 1.6.0 (2026-12-22)
 
 - **Changed default: a command runs in the folder `job start` was called from.** Without `--cwd` a detached job ran in its own run folder, and a relative `--cwd` (also `--cwd .`, as the documentation showed it) was resolved from that folder, so a test command found no tests. Relative `--cwd`, `--progress-file` and `--heartbeat` now start from the caller's folder, and on Windows a relative program is found from `--cwd`; a `--cwd` that is not a folder is `BLOCKED` before a job exists. With `--host` the default is the remote project folder (the host needs this version too: `valtrion hosts sync`). A command that relied on starting in the run folder needs an explicit `--cwd`.
 - **`--watch` no longer calls a healthy job stalled.** With a stall window below about 15 s the watcher ended with `STALL` (exit 3) while the job was printing, and with one below about 30 s while it waited for a lease, because it judged only the age of the last event. It now leaves the decision to a runner that is alive and reports `STALL` itself only when the runner is gone or has written nothing for the window plus 120 s.
