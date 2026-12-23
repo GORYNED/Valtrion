@@ -87,3 +87,17 @@ jobs:
           UNITY_PATH: ""
           GDV_UNITY_HUB_PATHS: ""
         run: python -m unittest discover -s tests -t . -v
+
+  passed:
+    # The one check that main requires: the names of the matrix jobs change with the Python versions.
+    name: ci passed
+    if: ${{ always() }}
+    needs: [source-install, contracts, core, core-no-unity]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every other job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do test "$result" = success || exit 1; done
