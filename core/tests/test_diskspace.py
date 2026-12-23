@@ -432,13 +432,13 @@ class PipelineDiskTests(unittest.TestCase):
         started = {}
         low, high = FakeVolume(1), FakeVolume(50)
 
-        def volume(path):  # low until 2.5 s after the first check, however long the job took to start
+        def volume(path):  # low until 6.5 s after the first check, however long the job took to start
             started.setdefault("at", time.monotonic())
-            return low(path) if time.monotonic() - started["at"] < 2.5 else high(path)
+            return low(path) if time.monotonic() - started["at"] < 6.5 else high(path)
 
         with mock.patch.object(diskspace, "free_bytes", volume), mock.patch.object(diskspace, "POLL_SEC", 0.05), \
                 mock.patch.object(diskspace, "releasable_bytes", lambda *_: 40 * GIB):
-            store = self.run_job(disk_wait_sec=30, timeout_sec=2, tick_sec=0.1)  # the wait is longer than the timeout
+            store = self.run_job(disk_wait_sec=30, timeout_sec=6, tick_sec=0.1)  # the wait is longer than the timeout, which leaves a busy machine time for the job
         self.assertEqual("PASS", store.read_job()["status"], store.read_job()["reason"])
 
     def test_an_idle_incremental_folder_that_could_close_the_gap_is_left_to_the_check_under_the_leases(self):
