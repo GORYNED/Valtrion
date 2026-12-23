@@ -385,16 +385,23 @@ class InterruptTests(LfsTestCase):
         self.addCleanup(timer.cancel)
 
     def test_a_slow_fetch_is_stopped_at_once_by_an_interrupt(self):
-        marker = self.base / "survived"
-        slow = [sys.executable, "-c", "import sys, time; time.sleep(3); open(sys.argv[1], 'w').write('x')", str(marker)]
+        # The child sleeps far longer than the limit below, so a slow machine is not taken for a wait until the child ends.
+        slow = (sys.executable, "-c", "import time; time.sleep(60)")
+        children = []
+        real = subprocess.Popen
+
+        def start(*arguments, **options):
+            children.append(real(*arguments, **options))
+            return children[-1]
+
         started = time.monotonic()
-        with mock.patch.object(lfs, "LFS_COMMAND", tuple(slow)):
+        with mock.patch.object(lfs, "LFS_COMMAND", slow), mock.patch.object(lfs.subprocess, "Popen", start):
             self.interrupt_after(0.5)
             with self.assertRaises(KeyboardInterrupt):
                 lfs.run_lfs(self.base, ["fetch"])
-        self.assertLess(time.monotonic() - started, 2.5, "the interrupt did not wait for the child")
-        time.sleep(3.5)
-        self.assertFalse(marker.exists(), "the fetch was stopped, not left running")
+        self.assertLess(time.monotonic() - started, 20, "the interrupt did not wait for the child")
+        self.assertEqual(1, len(children))
+        self.assertIsNotNone(children[0].poll(), "the fetch was stopped, not left running")
 
     def test_an_index_writer_is_finished_not_killed_by_an_interrupt(self):
         marker = self.base / "finished"
