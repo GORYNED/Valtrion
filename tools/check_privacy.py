@@ -6,8 +6,8 @@ names (`Game`, `Example Phone`, `build-pc`, `dev`). This script holds no private
 1. Patterns that are never right in a public file: a user's folder (`C:\\Users\\<name>\\`, `/Users/<name>/`, `/home/<name>/`), a private network
    address, an e-mail address, an iOS device id with a real-looking part.
 2. Names you list in a file that is NOT in the repository: `$GORYNED_PRIVATE_TERMS`, else `~/.goryned/private-terms.txt` (one name per line, any
-   case, `#` starts a comment). Keep real project, device and host names there. The older `$VALTRION_PRIVATE_TERMS` and
-   `~/.valtrion/private-terms.txt` are read when the new ones are not there.
+   case, `#` starts a comment). Keep real project, device and host names there. The older `$VALTRION_PRIVATE_TERMS`, else
+   `~/.valtrion/private-terms.txt`, is read as well.
 3. Names listed as hashes in `tools/privacy-terms.sha256`: one `sha256` of a normalized name per line (lowercase letters and digits, the words
    of a name joined: `Example-Name` becomes `examplename`). The text is cut into words, every run of up to four words is joined and hashed, so
    a name written `Example Name`, `example-name` or `ExampleName` is found without the repository ever holding it. Make a line with
@@ -87,20 +87,21 @@ def load_hashes(path: Path = HASH_FILE) -> set[str]:
     return {line.strip().lower().removeprefix("sha256:") for line in lines if line.strip() and not line.lstrip().startswith("#")}
 
 
-def private_terms_path() -> Path:
-    given = os.environ.get("GORYNED_PRIVATE_TERMS") or os.environ.get("VALTRION_PRIVATE_TERMS")
-    if given:
-        return Path(given).expanduser()
-    path, older = (Path.home() / folder / "private-terms.txt" for folder in (".goryned", ".valtrion"))
-    return older if older.is_file() and not path.is_file() else path
+def private_terms_paths() -> list[Path]:
+    """The current list and the older one: both are read, so no name is lost when a new list is started."""
+    return [Path(given).expanduser() if (given := os.environ.get(f"{name}_PRIVATE_TERMS")) else Path.home() / f".{name.lower()}" / "private-terms.txt"
+            for name in ("GORYNED", "VALTRION")]
 
 
 def load_private_terms(path: Path | None = None) -> list[str]:
-    try:
-        lines = (path or private_terms_path()).read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return []
-    return [line.strip().lower() for line in lines if line.strip() and not line.lstrip().startswith("#")]
+    terms: list[str] = []
+    for source in [path] if path else private_terms_paths():
+        try:
+            lines = source.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            continue
+        terms += [line.strip().lower() for line in lines if line.strip() and not line.lstrip().startswith("#")]
+    return terms
 
 
 def check_text(text: str, where: str, hashes: set[str], terms: Sequence[str]) -> list[Finding]:
@@ -248,7 +249,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"The privacy check could not run: {error}", file=sys.stderr)
         return 2
     sources = f"{len(hashes)} hashed name(s)" + (f", {len(terms)} name(s) of your private list" if terms else
-                                                  f", no private list ({private_terms_path()} does not exist: only the patterns and the hashes were used)")
+                                                  f", no private list ({private_terms_paths()[0]} does not exist: only the patterns and the hashes were used)")
     for finding in findings:
         print(finding)
     for name in binaries:

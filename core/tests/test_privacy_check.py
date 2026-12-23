@@ -78,22 +78,24 @@ class NameTests(unittest.TestCase):
         for text in (name, "by " + name, notice + " and others", "see: " + notice):
             self.assertEqual(["private-term"], rules(text, hashes))
 
-    def test_the_private_list_is_found_under_its_new_and_its_older_name(self):
+    def test_the_current_and_the_older_private_list_are_both_read(self):
         with tempfile.TemporaryDirectory() as folder:
             home = Path(folder)
-            new, older = home / ".goryned" / "private-terms.txt", home / ".valtrion" / "private-terms.txt"
+            files = {".goryned/private-terms.txt": "new", ".valtrion/private-terms.txt": "older", "a/list": "given", "b/list": "given older"}
             with mock.patch.object(check_privacy.Path, "home", return_value=home), mock.patch.dict(os.environ):
                 os.environ.pop("GORYNED_PRIVATE_TERMS", None)
                 os.environ.pop("VALTRION_PRIVATE_TERMS", None)
-                self.assertEqual(new, check_privacy.private_terms_path())
-                for path in (older, new):
-                    path.parent.mkdir()
-                    path.write_text("x\n", encoding="utf-8")
-                    self.assertEqual(path, check_privacy.private_terms_path())
-                os.environ["VALTRION_PRIVATE_TERMS"] = str(home / "a")
-                self.assertEqual(home / "a", check_privacy.private_terms_path())
-                os.environ["GORYNED_PRIVATE_TERMS"] = str(home / "b")
-                self.assertEqual(home / "b", check_privacy.private_terms_path())
+                self.assertEqual([], check_privacy.load_private_terms())
+                for name, term in files.items():
+                    (home / name).parent.mkdir()
+                    (home / name).write_text(term + "\n", encoding="utf-8")
+                self.assertEqual(["new", "older"], check_privacy.load_private_terms())
+                os.environ["GORYNED_PRIVATE_TERMS"] = str(home / "a" / "list")
+                self.assertEqual(["given", "older"], check_privacy.load_private_terms())
+                os.environ["VALTRION_PRIVATE_TERMS"] = str(home / "b" / "list")
+                self.assertEqual(["given", "given older"], check_privacy.load_private_terms())
+                os.environ["GORYNED_PRIVATE_TERMS"] = str(home / "missing")
+                self.assertEqual(["given older"], check_privacy.load_private_terms())
 
     def test_the_private_list_file_ignores_comments_and_blank_lines(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -11,7 +11,7 @@ Core (the `valtrion` Python package) and the Unity package `com.goryned.valtrion
 - **The result comes with its reason.** Before the `GDV-RESULT` line, which stays the last one, `--watch` and `job watch` print the last lines of the command's output and the path of `console.log`. A `job start` without `--watch` says on stderr that there is no result yet, and `job status` says when the runner is gone. Exit codes are unchanged.
 - **The agent setup leaves an instruction in the project.** The prompt in `docs/ai-agent-setup.md` now adds a short block to `AGENTS.md` or `CLAUDE.md`, because later sessions did not know about Valtrion and ran the tests directly. The guide also shows how to use a job as a stop hook.
 - **The Unity guard treats a project path with a NUL as unusable on Python 3.14 too.** On Windows that version resolves such a path instead of raising an error, so an Editor outside the leases did not block the run.
-- **Ctrl+C stops the Git LFS download of `unity run` on Windows with Python 3.10 too.** The run waited until the download had ended by itself.
+- **On Windows Ctrl+C stops the Git LFS download of `unity run`.** Only `git` was stopped and `git-lfs` went on in the background; with Python 3.10 the run also waited until the download had ended. The time limit of a download had the same gap.
 
 ## 1.5.0 (2026-12-11)
 
