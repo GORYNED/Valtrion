@@ -5,6 +5,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -60,6 +61,32 @@ class CheckTests(unittest.TestCase):
         self.assertNotIn("--- check_contracts.py", text)
         self.assertIn("15 tests (6 skipped)", text)
         self.assertEqual("FAILED: check_release.py", text.splitlines()[-1])
+
+
+class WorkflowTests(unittest.TestCase):
+    def jobs(self, path: Path) -> dict[str, str]:
+        """The text of every job by its id. Core has no YAML reader, so this relies on the two-space indent of these files."""
+        _, _, text = path.read_text(encoding="utf-8").partition("\njobs:\n")
+        parts = re.split(r"^  ([\w-]+):\n", text, flags=re.MULTILINE)
+        return dict(zip(parts[1::2], parts[2::2]))
+
+    def test_actions_are_pinned_and_every_job_has_a_time_limit(self):
+        paths = sorted((REPOSITORY / ".github" / "workflows").glob("*.yml"))
+        self.assertTrue(paths)
+        for path in paths:
+            for used in re.findall(r"^[ -]*uses: *(.+)$", path.read_text(encoding="utf-8"), re.MULTILINE):
+                if not used.startswith("./"):
+                    self.assertRegex(used, r"^[\w./-]+@[0-9a-f]{40} # v\d+(\.\d+)*$", path.name)
+            jobs = self.jobs(path)
+            self.assertTrue(jobs, path.name)
+            for name, body in jobs.items():
+                self.assertRegex(body, r"(?m)^    timeout-minutes: \d+$", f"{path.name}: {name}")
+
+    def test_the_required_check_waits_for_every_other_job(self):
+        jobs = self.jobs(REPOSITORY / ".github" / "workflows" / "ci.yml")
+        last = jobs.pop("passed")
+        self.assertIn("    name: ci passed\n    if: ${{ always() }}\n", last)
+        self.assertEqual(sorted(jobs), sorted(re.search(r"needs: \[(.+)\]", last).group(1).split(", ")))
 
 
 class PushTests(unittest.TestCase):

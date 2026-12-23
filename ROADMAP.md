@@ -9,7 +9,7 @@ Current implementation, known gaps and intended work; this is not a release sche
 - Unity package: development-only plan runner, custom steps, built-in steps, probes, heartbeat and structured results.
 - Versioned JSON schemas and valid/invalid fixtures shared by Core and Unity contract tests.
 - Installation from PyPI (Core) and a release tag (Unity package), SSH host synchronization, project discovery and Core/Unity compatibility checks.
-- CI configuration for Core on Windows, macOS and Linux with Python 3.10 through 3.14, plus contract checks and tests without Unity/mobile tooling.
+- CI configuration for Core on Windows, macOS and Linux with Python 3.10 through 3.15 (the versions between on Linux only), plus contract checks and tests without Unity/mobile tooling.
 
 Implementation is not a claim that every platform passed an end-to-end run on the current commit. A pull request says what was run for it; the [release-readiness record](docs/release-readiness.md) is the history of the first public release.
 

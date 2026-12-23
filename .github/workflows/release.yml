@@ -34,6 +34,7 @@ jobs:
   verify:
     name: verify and build
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # write is needed only so the API lists draft Releases (a read-only token cannot see them); this job publishes nothing
     permissions:
       contents: write
@@ -50,7 +51,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.14"
       - name: Check the requested version against the source
         id: guard
         run: |
@@ -116,6 +117,7 @@ jobs:
     needs: verify
     if: ${{ inputs.component == 'core' && !inputs.dry_run && needs.verify.outputs.mode == 'full' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:
@@ -147,6 +149,7 @@ jobs:
     needs: [verify, draft]
     if: ${{ inputs.component == 'core' && !inputs.dry_run && needs.verify.outputs.mode == 'full' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment:
       name: pypi
       url: https://pypi.org/project/valtrion/${{ inputs.version }}/
@@ -169,6 +172,7 @@ jobs:
     # Runs after a successful publish, or alone in "finalize" mode (PyPI has the version, only the Release is missing).
     if: ${{ always() && inputs.component == 'core' && !inputs.dry_run && (needs.pypi.result == 'success' || (needs.verify.result == 'success' && needs.verify.outputs.mode == 'finalize')) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:
@@ -177,7 +181,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.14"
       - name: Download the draft's files and prove they are what PyPI holds
         env:
           GH_TOKEN: ${{ github.token }}
@@ -207,6 +211,7 @@ jobs:
     needs: verify
     if: ${{ inputs.component == 'unity' && !inputs.dry_run }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:
