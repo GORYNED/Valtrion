@@ -103,13 +103,21 @@ INDEX_WRITERS = frozenset({"update-index"})
 KILL_GRACE_SEC = 5.0
 
 
+class _Child(subprocess.Popen):
+    """On an interrupt `communicate` waits for the rest of its timeout, which is below zero when the step has just run out. Python 3.10 on
+    Windows takes that as no limit and waits until the child ends."""
+
+    def _wait(self, timeout):
+        return super()._wait(timeout=None if timeout is None else max(0.0, timeout))
+
+
 def _run(command: Sequence[str], cwd: Path, stdin: bytes | None, timeout: float, protect: bool) -> tuple[int, bytes, bytes]:
     """Run `command` and wait for it in short steps, so an interrupt of this process (KeyboardInterrupt, `unity run`'s `Interrupted`)
     is raised within `WAIT_STEP_SEC`, not when the child ends. On an interrupt the child is terminated, then killed, and the interrupt
     raised again, unless `protect`: an index-writing git command is then waited for until it ends by itself (its timeout still
     applies) before the interrupt is raised. Returns (exit code, stdout, stderr); exit code 124 is a timeout (the child was killed)."""
-    process = subprocess.Popen(list(command), cwd=cwd, stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=_environment(), **nowindow.OPTIONS)
+    process = _Child(list(command), cwd=cwd, stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,
+                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=_environment(), **nowindow.OPTIONS)
     deadline = time.monotonic() + timeout
     pending = stdin
     interrupt: BaseException | None = None

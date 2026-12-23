@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("check_privacy", REPOSITORY / "tools" / "check_privacy.py")
@@ -67,6 +69,31 @@ class NameTests(unittest.TestCase):
 
     def test_a_name_of_the_private_list_is_found_in_any_case(self):
         self.assertEqual(["private-term"], rules("About ZZ-Secret-Thing today", terms=["zz-secret-thing"]))
+
+    def test_the_copyright_line_is_allowed_only_as_a_whole_line(self):
+        notice = check_privacy.COPYRIGHT_NOTICE
+        name = notice[notice.index("(", notice.index("GORYNED")) + 1:-1]
+        hashes = {check_privacy.hash_term(name)}
+        self.assertEqual([], rules(notice, hashes))
+        for text in (name, "by " + name, notice + " and others", "see: " + notice):
+            self.assertEqual(["private-term"], rules(text, hashes))
+
+    def test_the_private_list_is_found_under_its_new_and_its_older_name(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            new, older = home / ".goryned" / "private-terms.txt", home / ".valtrion" / "private-terms.txt"
+            with mock.patch.object(check_privacy.Path, "home", return_value=home), mock.patch.dict(os.environ):
+                os.environ.pop("GORYNED_PRIVATE_TERMS", None)
+                os.environ.pop("VALTRION_PRIVATE_TERMS", None)
+                self.assertEqual(new, check_privacy.private_terms_path())
+                for path in (older, new):
+                    path.parent.mkdir()
+                    path.write_text("x\n", encoding="utf-8")
+                    self.assertEqual(path, check_privacy.private_terms_path())
+                os.environ["VALTRION_PRIVATE_TERMS"] = str(home / "a")
+                self.assertEqual(home / "a", check_privacy.private_terms_path())
+                os.environ["GORYNED_PRIVATE_TERMS"] = str(home / "b")
+                self.assertEqual(home / "b", check_privacy.private_terms_path())
 
     def test_the_private_list_file_ignores_comments_and_blank_lines(self):
         with tempfile.TemporaryDirectory() as folder:

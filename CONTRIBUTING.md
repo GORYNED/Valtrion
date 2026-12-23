@@ -1,6 +1,6 @@
 # Contributing
 
-Help improve Valtrion with reproducible bug reports, clear documentation and focused changes.
+Help improve Valtrion with reproducible bug reports, clear documentation and focused changes. GORYNED maintains the project and decides what is accepted ([governance](GOVERNANCE.md)); taking part is subject to the [code of conduct](CODE_OF_CONDUCT.md). For a substantial change open an issue first.
 
 ## Set up a checkout
 
@@ -53,7 +53,14 @@ Logos, banners and the project facts shown on goryned.com live in [publishing](p
 3. Open a pull request with the problem, resulting behavior and any compatibility impact.
 4. Include exact verification commands, results, platforms and missing tools or checks. Remove personal and device data from attached logs.
 5. Address review findings and failing checks before the change is considered ready.
+6. The maintainer merges with **Squash merge** once the required checks are green.
+
+AI-assisted changes are welcome; whoever submits one has reviewed and checked it.
 
 Keep GitHub Actions pinned to full commit SHAs with a version comment. Do not publish packages or releases as part of an ordinary contribution; releases are made only by the maintainers' manual Release workflow, see [releasing](docs/releasing.md).
 
-Contributions are submitted under the repository's [MIT license](LICENSE). Include required attribution for any third-party material and explain new dependencies. Report security issues through [SECURITY.md](SECURITY.md), rather than a public bug report.
+Report security issues through [SECURITY.md](SECURITY.md), rather than a public bug report.
+
+## Licensing
+
+Contributions are submitted under the repository's [MIT license](LICENSE); no contributor license agreement is needed. Include required attribution for any third-party material and explain new dependencies. Names, logos and the files under `publishing/assets/` are governed by [TRADEMARKS.md](TRADEMARKS.md).

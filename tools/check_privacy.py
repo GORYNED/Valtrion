@@ -5,8 +5,9 @@ names (`Game`, `Example Phone`, `build-pc`, `dev`). This script holds no private
 
 1. Patterns that are never right in a public file: a user's folder (`C:\\Users\\<name>\\`, `/Users/<name>/`, `/home/<name>/`), a private network
    address, an e-mail address, an iOS device id with a real-looking part.
-2. Names you list in a file that is NOT in the repository: `$VALTRION_PRIVATE_TERMS`, else `~/.valtrion/private-terms.txt` (one name per line, any
-   case, `#` starts a comment). Keep real project, device and host names there.
+2. Names you list in a file that is NOT in the repository: `$GORYNED_PRIVATE_TERMS`, else `~/.goryned/private-terms.txt` (one name per line, any
+   case, `#` starts a comment). Keep real project, device and host names there. The older `$VALTRION_PRIVATE_TERMS` and
+   `~/.valtrion/private-terms.txt` are read when the new ones are not there.
 3. Names listed as hashes in `tools/privacy-terms.sha256`: one `sha256` of a normalized name per line (lowercase letters and digits, the words
    of a name joined: `Example-Name` becomes `examplename`). The text is cut into words, every run of up to four words is joined and hashed, so
    a name written `Example Name`, `example-name` or `ExampleName` is found without the repository ever holding it. Make a line with
@@ -16,7 +17,8 @@ What is checked: the lines a branch adds (`--base`, default `origin/main`), its 
 `--text-file` (a pull request title and body; an issue or a comment, with `--no-branch`). `--uncommitted` adds the changes and new files that are
 not committed yet. `--unpushed REF` checks every commit of REF that no remote has, one by one: a line that a later commit removes is still
 published by the push. `--all` checks every tracked text file instead. Images and other binary files cannot be read:
-they are listed, and a person must look at them (a screenshot needs its names masked). A line may end with `privacy: ok` to be skipped.
+they are listed, and a person must look at them (a screenshot needs its names masked). A line may end with `privacy: ok` to be skipped;
+the copyright line of the license is allowed as a whole line.
 
 Exit code 0: nothing found. 1: something found (what and where, never the private name itself). 2: the check could not run.
 Standard library only; Python 3.10 or newer.
@@ -38,6 +40,8 @@ from typing import Iterable, Iterator, Sequence
 ROOT = Path(__file__).resolve().parent.parent
 HASH_FILE = ROOT / "tools" / "privacy-terms.sha256"
 SKIP_MARK = "privacy: ok"
+#: The owner chose this line for the license, which cannot carry the mark. Only the whole line is allowed, not the name in it.
+COPYRIGHT_NOTICE = "Copyright (c) 2026 GORYNED (Egor Tomashin)"  # privacy: ok
 MAX_WORDS = 4
 TEXT_LIMIT = 2_000_000
 
@@ -84,8 +88,11 @@ def load_hashes(path: Path = HASH_FILE) -> set[str]:
 
 
 def private_terms_path() -> Path:
-    given = os.environ.get("VALTRION_PRIVATE_TERMS")
-    return Path(given).expanduser() if given else Path.home() / ".valtrion" / "private-terms.txt"
+    given = os.environ.get("GORYNED_PRIVATE_TERMS") or os.environ.get("VALTRION_PRIVATE_TERMS")
+    if given:
+        return Path(given).expanduser()
+    path, older = (Path.home() / folder / "private-terms.txt" for folder in (".goryned", ".valtrion"))
+    return older if older.is_file() and not path.is_file() else path
 
 
 def load_private_terms(path: Path | None = None) -> list[str]:
@@ -98,7 +105,7 @@ def load_private_terms(path: Path | None = None) -> list[str]:
 
 def check_text(text: str, where: str, hashes: set[str], terms: Sequence[str]) -> list[Finding]:
     """Findings in one piece of text (a line, a commit message). `where` says where it is from."""
-    if SKIP_MARK in text:
+    if SKIP_MARK in text or text.strip() == COPYRIGHT_NOTICE:
         return []
     found: list[Finding] = []
     for pattern in (_WINDOWS_USER, _POSIX_USER):

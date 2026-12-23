@@ -22,6 +22,10 @@ Report cases where Valtrion executes unintended commands, crosses a documented d
 
 State files can redirect work to hosts and paths. Restrict their access as you would other build configuration. Results and logs are plain files and may include host identifiers, device details and absolute paths; review and redact them before sharing.
 
+## Research guidelines
+
+Test only systems and data you are authorized to test, do not access or keep other people's data, do not disrupt services, and do not publish a vulnerability before a fix can be evaluated.
+
 ## If a secret is committed
 
 Revoke or rotate it immediately. Removing it from the current tree does not remove it from Git history, forks, caches or existing clones. Coordinate any history cleanup with maintainers before rewriting shared history. Do not include the secret value in an issue, pull request or cleanup commit.

@@ -106,4 +106,4 @@ Valtrion is stable software under the [MIT license](LICENSE) from version 1.0.0 
 
 [Quick Start](docs/quick-start.md) · [Unity Quick Start](docs/unity-quick-start.md) · [Installation](docs/install.md) · [CLI](docs/cli.md) · [Overview](docs/overview.md) · [Providers](docs/providers.md) · [Unity package](integrations/unity/com.goryned.valtrion.unity/Documentation~/index.md) · [Architecture](docs/ARCHITECTURE.md) · [Releasing](docs/releasing.md) · [Roadmap](ROADMAP.md)
 
-Development: [CONTRIBUTING.md](CONTRIBUTING.md). Vulnerabilities: [SECURITY.md](SECURITY.md).
+Development: [CONTRIBUTING.md](CONTRIBUTING.md). Vulnerabilities: [SECURITY.md](SECURITY.md). Support: [SUPPORT.md](SUPPORT.md). Governance: [GOVERNANCE.md](GOVERNANCE.md). Names and logos: [TRADEMARKS.md](TRADEMARKS.md).

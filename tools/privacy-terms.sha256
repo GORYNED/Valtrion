@@ -1,7 +1,7 @@
 # Hashes of names that must not appear in this repository (real projects, devices, machines, people).
 # One line per name: sha256 of the normalized name (lowercase letters and digits, the words joined). Make a line with
 #   python tools/check_privacy.py --hash "Example Name"
-# A hash hides a name from a reader, not from someone who tries guesses; keep the plain list in ~/.valtrion/private-terms.txt.
+# A hash hides a name from a reader, not from someone who tries guesses; keep the plain list in ~/.goryned/private-terms.txt.
 sha256:1b4a1fec39cf90d8281b15b63e4037b48b5656f64dc6893ad0dd9a718fcebe25
 sha256:1e06bd45e9e173450666c56ccd9da4700fcc553d43e0517595d18f78887fa6d0
 sha256:21f2313c3e8b996861bf84d659fd61d2609c651422bc94a484de1266b6125886
