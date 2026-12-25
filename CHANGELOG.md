@@ -2,7 +2,7 @@
 
 Core (the `valtrion` Python package) and the Unity package `com.goryned.valtrion.unity` are versioned independently. The Unity changelog is in `integrations/unity/com.goryned.valtrion.unity/CHANGELOG.md`; `compat.json` lists compatible pairs.
 
-## Unreleased
+## 1.7.0 (2026-12-25)
 
 - **New `valtrion guide`: a person asks in plain words, the agent runs the commands.** It prints the [agent guide](docs/agent-guide.md) of the installed version, without a network: which command answers a request such as "why did it hang?", "stop it", "show me" or "update Valtrion", what to say about a result, and what only the person can do. `valtrion --help` names it. It is not tied to one agent.
 - **The documentation starts with one sentence for the agent.** The README, the installation page and both Quick Starts begin with what to say to an agent; the commands stay as the way by hand. The setup prompt tells the agent to run every command itself, to report in the person's language, and to leave a line about `valtrion guide` in the project's `AGENTS.md` or `CLAUDE.md`. A project set up earlier gets the line when its agent is asked to set up Valtrion again.
