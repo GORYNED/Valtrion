@@ -58,7 +58,7 @@ Omit `--watch` to return after startup; later run `valtrion job watch JOB_ID`. A
 
 This is useful process supervision and retained execution evidence. It does not implement a new app-side runner, execute `gdv.plan/1` steps, or produce `gdv.result/1`. A command job's `PASS` means that its process exited successfully; it proves only the assertions the check actually makes. `--sha` records the supplied revision label and does not attest to a clean checkout. App metric comparison, baseline promotion and result-based `report` need structured app results and are outside this example. Unity remains the only ready app integration.
 
-The documented recipe was exercised on Windows / Python 3.14.4. The POSIX commands describe the same CLI interface; macOS and Linux execution is not verified for this candidate.
+The documented recipe was exercised on Windows / Python 3.14.4. The POSIX commands describe the same CLI interface; macOS and Linux execution is not verified for this recipe.
 
 ## Reproduce the installation and checks
 

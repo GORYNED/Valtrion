@@ -33,7 +33,7 @@ same reviewed checkout as Core. Add a local path to `Packages/manifest.json` for
 
 For a shared project, use `https://github.com/GORYNED/Valtrion.git?path=integrations/unity/com.goryned.valtrion.unity#<full-reviewed-commit-sha>`
 with the full SHA substituted; do not commit an absolute local path. Public HTTPS Git installation needs no GitHub account or token; private forks require existing access. This package is
-MIT licensed; the notice is included in `LICENSE.md`. Core 1.0.0 and this package 1.0.0 are paired by `compat.json`; identical
+MIT licensed; the notice is included in `LICENSE.md`. Package 1.0.x works with Core 1.x (see `compat.json`); identical
 version numbers are not required. The repository tests use Unity Test Framework 1.9.0; the repository's test Editor is specified in
 `integrations/unity/UnityProject/ProjectSettings/ProjectVersion.txt`.
 
@@ -43,7 +43,7 @@ version numbers are not required. The repository tests use Unity Test Framework 
 | --- | --- |
 | `Runtime/` | `Valtrion.Unity`: `Contracts/` (documents), `Json/` (value tree, parser, writer), `Harness/` (inbox, runner, steps, result writer, ledger) and `Probes/` |
 | `Runtime/AssemblyInfo.cs` | `[assembly: AlwaysLinkAssembly]`: keeps `Valtrion.Unity` in IL2CPP players although nothing references it (see below) |
-| `Editor/` | `Valtrion.Unity.Editor`: `PlanTestBuildAssemblyFilter`, which keeps the plan test helper out of player builds that do not include test assemblies |
+| `Editor/` | `Valtrion.Unity.Editor`: `PlanTestBuildAssemblyFilter`, which keeps the plan test helper out of player builds that do not include test assemblies; `Valtrion.Unity.Editor.Progress`: reports test progress to `unity run`; `Valtrion.Unity.Editor.WindowIsolation`: keeps windows opened by tests off the screen on macOS |
 | `Testing/` | `Valtrion.Unity.PlayModeTests` (namespace `Valtrion.Unity.Testing`): `PlanTest.Run`, `NUnitXmlResultWriter`; an ordinary package assembly, no `testables` needed |
 
 The package contains no tests of its own. Valtrion's tests live in the repository verification project

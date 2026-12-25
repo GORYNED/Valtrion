@@ -26,7 +26,7 @@ Implementation is not a claim that every platform passed an end-to-end run on th
 
 ## INTENDED
 
-- Define an application integration boundary beyond Unity, including project discovery and result/comparison metadata. Add a working integration example before claiming support for another engine or application. This release preparation does not redesign those contracts.
+- Define an application integration boundary beyond Unity, including project discovery and result/comparison metadata. Add a working integration example before claiming support for another engine or application.
 
 - Record reproducible installation and Unity integration checks from fresh environments, including platform-specific prerequisites and blockers.
 - Maintain a tested platform matrix and an upgrade procedure for compatible Core/Unity pairs.

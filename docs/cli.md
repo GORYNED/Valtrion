@@ -37,7 +37,7 @@ Unity project. See the [Core Quick Start](quick-start.md). Schema validation als
 without Unity with explicit input files. `report` requires app result files and
 does not turn command job status into app evidence.
 
-Commands that need the Unity project (`run`, `pipeline`, `doctor --project`) resolve it in this order, first match wins:
+Commands that need the Unity project (`run`, `pipeline`, `build`, `unity run`, `doctor --project`) resolve it in this order, first match wins:
 
 1. `--project-dir <folder>`
 2. the `GDV_UNITY_PROJECT` environment variable
@@ -111,7 +111,7 @@ Output around the answer does not matter: a login banner, a message of the day o
 | `run PLAN --repo REPO --sha SHA --app APP [options]` | Run one `gdv.plan/1` on a device as a detached job. The host is chosen by capability (this machine first). |
 | `pipeline FILE [options]` | Run a `gdv.pipeline/1` as a detached job on a host chosen by capability. `--stages`, `--from-stage`, `--only-failed`, `--resume-from`, `--keep-going`, `--reuse-results`, `--no-cache` and `--cache-status`: see [Selected stages, reused results and repeats](#selected-stages-reused-results-and-repeats). |
 | `build --repo REPO --platform P [--profile NAME] [--sha SHA] [--no-reuse] [options]` | Build-only pipeline (one `build` stage, no device; `--profile` defaults to `Development`): builds on a host chosen by capability, or reuses a cached clean build, and publishes the artifact. Takes the options of `pipeline`. See [Build-only and install by key](#build-only-and-install-by-key). |
-| `builds list/show KEY/gc` | The published builds of this host: list them, show one, or remove builds unused for a while (`gc [--keep-days 14] [--dirty-keep-days 2] [--max-entries 20] [--dry-run] [--protect KEY]`). `valtrion gc` also applies the default retention. |
+| `builds list/show KEY/gc` | The published builds of this host: list them, show one, or remove builds unused for a while (`gc [--keep-days 14] [--dirty-keep-days 2] [--max-entries 20] [--per-source N] [--dry-run] [--protect KEY]`). `valtrion gc` also applies the default retention. |
 | `job start/status/tail/watch/cancel` | Start a command as a detached, supervised job and inspect it. |
 | `lease acquire/renew/release/status/list/name/slots` | Leases on exclusive resources; `name` prints a lease name; `slots` prints the Editor slots of the host (capacity, free, waiting, holders) and what it accepts for offloading. |
 | `offload import --project NAME --sha SHA [--bundle FILE] [--kind K]` | Used by a sending host: take the code of an offloaded run into a free managed checkout and print `{checkoutId, sha, project, folder}`. Refused (`BLOCKED`) unless `host.json` `offload.accept` allows the kind. |

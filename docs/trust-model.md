@@ -30,7 +30,7 @@ Consequence: run Valtrion only on projects you trust, and treat a profile, a pla
 
 ## SSH hosts
 
-Remote work uses OpenSSH in batch mode: no prompts, a connect timeout, no agent forwarding. Valtrion runs only short bounded commands over SSH and never holds a session open for a job; a job runs on the host in its own detached process. The command run on a host is the absolute `valtrion` path recorded by `valtrion hosts sync` (not looked up through PATH). An SSH target never starts with `-` (it would read as an ssh option); the contract rejects it. You decide which hosts are in `hosts.json`; Valtrion does not discover or add hosts by itself. `hosts sync` installs this checkout's core into the user's home on each SSH host.
+Remote work uses OpenSSH in batch mode: no prompts, a connect timeout, no agent forwarding. Valtrion runs short bounded commands over SSH; a detached job holds no session open and runs on the host in its own process. The exception is a `unity run` on another host (`--host` or offload), which keeps one session open until the run ends. The command run on a host is the absolute `valtrion` path recorded by `valtrion hosts sync` (not looked up through PATH). An SSH target never starts with `-` (it would read as an ssh option); the contract rejects it. You decide which hosts are in `hosts.json`; Valtrion does not discover or add hosts by itself. `hosts sync` installs this installation's Core version into the user's home on each SSH host.
 
 ## Offloaded runs
 
