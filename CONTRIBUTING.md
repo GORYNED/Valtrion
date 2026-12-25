@@ -61,6 +61,8 @@ AI-assisted changes are welcome; whoever submits one has reviewed and checked it
 
 [CodeRabbit](https://coderabbit.ai) is the automated reviewer for pull requests. Its review is not a required check, and it replaces neither the steps above nor the maintainer's decision. Its settings are in [.coderabbit.yaml](.coderabbit.yaml), shared with GORYNED/EmbrAIon: change the two together.
 
+Agents may start a CodeRabbit review of a pull request with `@coderabbitai review` without asking first. This does not allow them to merge.
+
 While this repository has fewer than 10 stars, a review may not start by itself ([plans](https://docs.coderabbit.ai/management/plans)). To start one, comment on the pull request:
 
 - `@coderabbitai review` reviews what changed since its last review. Use it again after pushing fixes.
