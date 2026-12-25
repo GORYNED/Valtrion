@@ -55,3 +55,4 @@ ask the hosting service to remove it.
   Editor when it can be done, or the pull request says that it was not.
 - Releases follow [docs/releasing.md](docs/releasing.md); the release workflow makes the tags itself.
 - Keep documentation plain and short; describe what the software does, not where it was tried.
+- For anything goryned.com shows about this project (`publishing/`), use the `publishing` skill (a synced copy from goryned.com, never edited here).
