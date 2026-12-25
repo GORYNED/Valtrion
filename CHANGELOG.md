@@ -2,6 +2,13 @@
 
 Core (the `valtrion` Python package) and the Unity package `com.goryned.valtrion.unity` are versioned independently. The Unity changelog is in `integrations/unity/com.goryned.valtrion.unity/CHANGELOG.md`; `compat.json` lists compatible pairs.
 
+## Unreleased
+
+- **New `valtrion guide`: a person asks in plain words, the agent runs the commands.** It prints the [agent guide](docs/agent-guide.md) of the installed version, without a network: which command answers a request such as "why did it hang?", "stop it", "show me" or "update Valtrion", what to say about a result, and what only the person can do. `valtrion --help` names it. It is not tied to one agent.
+- **The documentation starts with one sentence for the agent.** The README, the installation page and both Quick Starts begin with what to say to an agent; the commands stay as the way by hand. The setup prompt tells the agent to run every command itself, to report in the person's language, and to leave a line about `valtrion guide` in the project's `AGENTS.md` or `CLAUDE.md`. A project set up earlier gets the line when its agent is asked to set up Valtrion again.
+- **Two messages name what an agent can run instead of a step for a person.** `doctor --project` gives the `unity run` command that resolves the project's packages without opening a window, where it said to open the project in Unity; a half-finished `hosts sync` no longer asks for a repair by hand.
+- **`dashboard` on macOS and Linux prints its link at once when its output goes to a file.** An agent that ran it in the background saw no link until the dashboard ended.
+
 ## 1.6.0 (2026-12-22)
 
 - **Changed default: a command runs in the folder `job start` was called from.** Without `--cwd` a detached job ran in its own run folder, and a relative `--cwd` (also `--cwd .`, as the documentation showed it) was resolved from that folder, so a test command found no tests. Relative `--cwd`, `--progress-file` and `--heartbeat` now start from the caller's folder, and on Windows a relative program is found from `--cwd`; a `--cwd` that is not a folder is `BLOCKED` before a job exists. With `--host` the default is the remote project folder (the host needs this version too: `valtrion hosts sync`). A command that relied on starting in the run folder needs an explicit `--cwd`.

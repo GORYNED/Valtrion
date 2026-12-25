@@ -1,12 +1,22 @@
 # AI-agent setup
 
-Paste this prompt into Claude Code, Codex or any coding agent that can read files and run commands in your project. It works for any project and needs no plugin.
+Tell Claude Code, Codex or any coding agent that can read files and run commands in your project:
+
+```text
+Set up Valtrion in this project. Follow https://raw.githubusercontent.com/GORYNED/Valtrion/main/docs/ai-agent-setup.md
+```
+
+The agent reads the prompt below and does the rest; if yours cannot open links, paste the prompt itself. It works for any project and needs no plugin. Afterwards you ask for things in your own words ("run the tests", "why did it hang?", "update Valtrion"), and the agent looks up what to run in the [agent guide](agent-guide.md).
+
+**For the agent:** "I" and "me" in the prompt are the person who asked you.
 
 ```text
 Set up Valtrion in this project, then prove it works.
 
 Valtrion runs a command as a supervised job with a timeout, stall detection,
 a clear result and saved logs. Docs: https://github.com/GORYNED/Valtrion#readme
+I talk to you in plain words and do not use a terminal: you run every command and
+edit every file yourself, and tell me the outcome in my language.
 
 1. Read the project's AGENTS.md or contributing notes and run `git status`.
    Find the check I most likely want repeated (usually the test command) and
@@ -26,7 +36,8 @@ a clear result and saved logs. Docs: https://github.com/GORYNED/Valtrion#readme
 4. Tell later sessions, or they will run the check directly. Add this block, with
    the exact command from step 3, to the instruction file they load: CLAUDE.md if
    the project has one that does not import AGENTS.md, otherwise AGENTS.md (create
-   it if there is none). Keep it this short and change nothing else in the file.
+   it if there is none). If an earlier setup left such a block, replace it. Keep it
+   this short and change nothing else in the file.
 
    ## Running tests and other long commands
 
@@ -39,6 +50,14 @@ a clear result and saved logs. Docs: https://github.com/GORYNED/Valtrion#readme
    - If your shell gives up before the result, do not start it again: follow the
      job with `valtrion job watch <job id>`.
    - What is running now, in any session: `valtrion job list`.
+   - The person asks in plain words; run the commands yourself. What to run for "stop
+     it", "why did it hang", "show me", "update Valtrion" and the rest: `valtrion guide`.
+
+   If the command is a `valtrion unity run`, write instead that only `STATUS PASS` is a
+   success, that the log is the `-logFile`, and that it ends with the shell that started
+   it (so run it in the background or with a long limit); leave out `job watch`.
+   Run `valtrion guide` once. If the installed version does not know it, name
+   https://github.com/GORYNED/Valtrion/blob/main/docs/agent-guide.md in the block instead.
 
 5. If this is a Unity project (Assets, Packages, ProjectSettings), also read
    https://github.com/GORYNED/Valtrion/blob/main/docs/ai-agent-setup-detailed.md
@@ -46,14 +65,17 @@ a clear result and saved logs. Docs: https://github.com/GORYNED/Valtrion#readme
    https://github.com/GORYNED/Valtrion.git?path=integrations/unity/com.goryned.valtrion.unity#unity-v1.0.0
    and check the pair with `valtrion doctor --project <Unity project>`.
    For any other engine only command jobs are supported: do not invent an integration.
-6. Report: files changed, installed version, exact commands, exit codes, evidence
-   paths and anything you could not verify. Say PASS only for what you observed.
+6. Report. First, in my language and without commands: what works now, what the check
+   showed, and two or three sentences I can say to you from now on in this project.
+   Then the evidence: files changed, installed version, exact commands, exit codes,
+   log paths and anything you could not verify. Say PASS only for what you observed.
    A command job's PASS means exit 0; it is not app or device evidence.
 
 Rules: run only trusted code. Do not publish, tag, release, merge or change
 settings, credentials or CI (the block of step 4, the Valtrion package entry in
 Packages/manifest.json and the test files this task needs are the only exceptions). Do not configure SSH
-hosts or remote execution. Ask before installing global tools. Do not commit tokens, personal paths or device IDs.
+hosts or remote execution. My request covers `pipx install valtrion`; ask before
+installing anything else for the whole machine (Python, pipx, Unity). Do not commit tokens, personal paths or device IDs.
 Do not delete data or stop processes you did not start. Report a missing tool or
 permission as BLOCKED instead of working around it.
 Temporary copies (a clean checkout to reproduce something): create them only with

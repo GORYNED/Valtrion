@@ -8,6 +8,9 @@ Installation sources, best first: Core from PyPI (`pipx install valtrion`, pin `
 Use Valtrion for repeatable checks in this workspace, then prove the chosen path
 works. First identify my intended check, the project type and existing validation
 commands. Preserve files, dependencies, tests, pins and settings.
+I talk to you in plain words and do not use a terminal: you run every command and
+edit every file yourself, and tell me the outcome in my language. `valtrion guide`
+(docs/agent-guide.md) lists what to run for what I may ask later.
 
 Choose the path before installing an application integration
 - For an ordinary trusted command (tests, data validation or a build check), use
@@ -96,8 +99,7 @@ Install and integrate
    project: ?path=integrations/unity/com.goryned.valtrion.unity#unity-vX.Y.Z (a release
    tag whose compat.json range includes the installed Core) or #<full SHA>. A local file: path is acceptable for a disposable verification but do
    not commit an absolute path. Preserve existing dependencies and testables.
-   For package 0.10.0 and earlier add com.goryned.valtrion.unity to testables for
-   PlanTest; from 0.11.0 on PlanTest needs no testables entry (remove it). Use the project's
+   PlanTest needs no testables entry; remove com.goryned.valtrion.unity from it. Use the project's
    compatible Test Framework version (Valtrion's test project uses 1.9.0 with Unity 6000.7).
 5. Reuse suitable existing tests, or copy examples/unity-smoke into a dedicated
    Assets/Validation test folder. Its assembly is Valtrion.SmokeTests. Copy
@@ -135,10 +137,8 @@ Verify in Unity
    the intended plan ID, target.evidence=editor and expected steps. Report every
    unverified field. This smoke proves wiring, not game correctness or physical
    device performance. Run the project's relevant existing regression tests too.
-   With package 0.10.x in testables, its deliberately malformed test.badsignature
-   fixture can also appear as an ignored registration warning under unverified.
-   Record that diagnostic and unknown candidate/host metadata explicitly; do not
-   hide them or treat unrelated warnings as expected. They do not replace the
+   Record unknown candidate/host metadata explicitly; do not hide it or treat
+   unrelated warnings as expected. It does not replace the
    required passing XML, intended plan, step statuses and smoke.complete mark.
 9. After package resolution, run `valtrion doctor --project <Unity project> --json`.
    Require the project object's status=ok with the expected package/Core versions;
@@ -160,7 +160,7 @@ Project automation and handover
 11. Run `valtrion validate` on the plan again, inspect the complete diff and ensure the shared
     manifest uses a reproducible dependency pin. Summarize changed files, pinned
     versions/commit, exact commands, exit codes, test counts, artifact locations,
-    limitations and the one command I should use next. State PASS only for
-    observed evidence. If anything prevents completion, report BLOCKED with the
+    limitations and the sentence I can say to an agent to run this check again.
+    State PASS only for observed evidence. If anything prevents completion, report BLOCKED with the
     precise cause and completed work. Do not claim future or unrun tests passed.
 ```

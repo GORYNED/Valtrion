@@ -11,6 +11,7 @@ class CustomBuildHook(BuildHookInterface):
         sources = {
             "valtrion/_schemas": (root / "valtrion/_schemas", root.parent / "contracts/schemas"),
             "valtrion/_compat.json": (root / "valtrion/_compat.json", root.parent / "compat.json"),
+            "valtrion/_agent_guide.md": (root / "valtrion/_agent_guide.md", root.parent / "docs/agent-guide.md"),
             "valtrion/_license.txt": (root / "valtrion/_license.txt", root / "LICENSE", root.parent / "LICENSE"),
         }
         included = build_data.setdefault("force_include", {})

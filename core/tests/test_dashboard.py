@@ -5,7 +5,10 @@ import http.client
 import json
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -554,6 +557,26 @@ class ServerTests(HomeCase):
         self.assertIsNone(dashboardserver.read_state(self.home))
         with self.assertRaises(OSError):
             self.request("GET", "/api/health")
+
+
+@unittest.skipIf(os.name == "nt", "on Windows the command starts a background process and returns")
+class LinkTests(HomeCase):
+    def test_the_link_reaches_a_file_while_the_dashboard_runs(self):
+        """An agent starts the command in the background and reads the link from the file its output goes to."""
+        environment = {key: value for key, value in os.environ.items() if key != "PYTHONUNBUFFERED"}
+        environment["VALTRION_HOME"] = str(self.home)
+        output = self.home / "dashboard.txt"
+        with open(output, "wb") as stream:
+            process = subprocess.Popen([sys.executable, "-m", "valtrion", "dashboard", "--no-open", "--port", "0"], stdout=stream,
+                                       stderr=subprocess.STDOUT, env=environment, cwd=Path(core.__file__).resolve().parents[1])
+        try:
+            deadline = time.monotonic() + 30
+            while not output.read_text(encoding="utf-8") and process.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.1)
+            self.assertIn("Valtrion dashboard: http://127.0.0.1:", output.read_text(encoding="utf-8"))
+        finally:
+            process.terminate()
+            process.wait(timeout=30)
 
 
 class PageTests(unittest.TestCase):

@@ -2,6 +2,8 @@
 
 Install the CLI, add the Unity package to a project, then run a small plan in the Editor. This checks the integration; it does not test your game's behavior or prove anything about a physical device.
 
+**With an AI agent** you do none of this yourself. Tell it in your Unity project: "Set up Valtrion with the Unity package and run the smoke test. Follow https://raw.githubusercontent.com/GORYNED/Valtrion/main/docs/ai-agent-setup.md". It edits the manifest, copies the files and starts the Editor in the background; you only close the project in Unity while it runs, and sign in to Unity if this machine has no license yet. The steps below are the same by hand.
+
 You need Git, Python 3.10 or newer with `venv` and `pip`, and a licensed Unity Editor matching your project's `ProjectSettings/ProjectVersion.txt`. The package declares Unity 6000.6 or newer. The repository's own test project uses Unity 6000.7.0f1 with Test Framework 1.9.0. Public HTTPS cloning and UPM Git installation need no GitHub account or token; private forks require existing access.
 
 ## 1. Install the CLI

@@ -625,7 +625,7 @@ def _sync_with_pipx(entry: HostEntry, transport: Transport, python: str, home: s
         why = ("pipx did not create that command; check `pipx environment` on the host" if found is None and is_tool_missing(result)
                else f"the host reports {found or 'no version'}, expected {version}")
         return SyncRow(entry.id, BLOCKED, found, command, f"pipx replaced its environment, but {why}; the recorded command was not changed and "
-                       "may not work until pipx install --force is run on the host by hand", "pipx")
+                       "may not work until `pipx install --force` is run on the host over SSH", "pipx")
     record(entry.id, command, python)
     stable = shim_command(entry, home)
     transport.run([*script, "relink", stable, command], STEP_TIMEOUT_SEC)  # a link left from the fallback must not point at a removed version

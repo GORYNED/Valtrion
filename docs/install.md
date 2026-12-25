@@ -1,6 +1,8 @@
 # Installing
 
-Install Core from PyPI with `pipx`, or from a checkout. Start with the [Quick Start](quick-start.md) for a command check without Unity or use the [AI-agent setup prompt](ai-agent-setup.md). For Unity, add the package separately using the [Unity Quick Start](unity-quick-start.md). Public HTTPS cloning needs no GitHub account or token; private forks require normal repository access.
+Your AI agent can do everything on this page: ask it to set up, update or remove Valtrion, and it follows the [setup prompt](ai-agent-setup.md) or the [agent guide](agent-guide.md). The details below are for the agent and for those who install by hand.
+
+Install Core from PyPI with `pipx`, or from a checkout. Start with the [Quick Start](quick-start.md) for a command check without Unity. For Unity, add the package separately using the [Unity Quick Start](unity-quick-start.md). Public HTTPS cloning needs no GitHub account or token; private forks require normal repository access.
 
 ## Requirements
 
@@ -28,7 +30,7 @@ pip list               # a `valtrion` entry here is a pip-installed copy: pip un
 valtrion --version     # the version you installed
 ```
 
-`pipx` puts `valtrion` on your PATH (`pipx ensurepath`). The package has no runtime dependencies. Releases are published by the manual [Release workflow](releasing.md) through PyPI Trusted Publishing; Core `0.7.4` is the first PyPI release.
+`pipx` puts `valtrion` on your PATH (`pipx ensurepath`). The package has no runtime dependencies. Releases are published by the manual [Release workflow](releasing.md) through PyPI Trusted Publishing.
 
 ## Unity package (UPM, from Git)
 
@@ -38,13 +40,13 @@ The Unity package has its own version and is not on PyPI. Add it to `Packages/ma
 "com.goryned.valtrion.unity": "https://github.com/GORYNED/Valtrion.git?path=integrations/unity/com.goryned.valtrion.unity#unity-v1.0.0"
 ```
 
-Since package 0.11.0 the `PlanTest` helper is an ordinary package assembly and no `testables` entry is needed (remove it when upgrading); the package's own tests run only in the repository's verification project. Projects that stay on package 0.10.x still need `"testables": ["com.goryned.valtrion.unity"]` so Unity compiles the helper, as in the [Unity Quick Start](unity-quick-start.md). The package and Core versions pair as listed in [compat.json](../compat.json) (package 0.11.2 works with Core 0.8.0 up to but not including 0.15). Tags are `unity-vX.Y.Z`; pin a tag or a full commit SHA for shared projects, not a branch.
+No `testables` entry is needed; remove a leftover one when you upgrade from package 0.10.x or older. The package and Core versions pair as listed in [compat.json](../compat.json): package 1.0.x works with every Core 1.x. Tags are `unity-vX.Y.Z`; pin a tag or a full commit SHA for shared projects, not a branch.
 
 ## Updating
 
 - Core: `pipx upgrade valtrion` (only pipx; see [One copy, installed by pipx](#one-copy-installed-by-pipx)). On SSH hosts run `valtrion hosts sync` so every host has the same version.
 - Unity: change the tag in the manifest URL (for example `#unity-v1.0.0` to a newer `unity-vX.Y.Z`), let Unity resolve it, and commit `Packages/manifest.json` and `packages-lock.json`.
-- Core 1.x is paired with package 1.0.x. Package 1.0.0 removed the reader of the old check map (`ChecksDocument`), which Core 1.0 no longer has; plans, results and steps are unchanged. Older pairs (Core 0.24.x and 0.25.x with package 0.20.x, and before) are listed in [compat.json](../compat.json). A plan that uses the steps added for device measurements (`session.offsets`, `storage.*`, `timer.*`, `counter.*`, `repeat`, `call.time`, `app.background`) needs package 0.16.0 or newer. The package 0.13.0 and newer also hides the windows that tests open on macOS (`unity run`).
+- From a version before 1.0: update Core and the package together. Package 1.0.0 removed the reader of the old check map (`ChecksDocument`), which Core 1.0 no longer has; plans, results and steps are unchanged.
 - Then run `valtrion doctor --project <Unity project>`: it reports `BLOCKED` with the action to take if the pair is not listed in [compat.json](../compat.json). Read the changelogs ([Core](../CHANGELOG.md), [Unity](../integrations/unity/com.goryned.valtrion.unity/CHANGELOG.md)) before upgrading.
 
 ## From a checkout
@@ -83,7 +85,7 @@ valtrion doctor --host mac
 
 - `hosts add` writes an SSH host into `~/.valtrion/hosts.json`. Without `--python`, `hosts sync` tries `/opt/homebrew/bin/python3`, `/usr/local/bin/python3` and then `python3` (`python` on Windows) on the host, takes the first that is Python 3.10 or newer, and records it as `python`; a non-interactive SSH `python3` is often an older system interpreter. The found path stays in `hosts.json`; if that Python is later removed, delete the `python` entry of the host to probe again. SSH must work non-interactively (key based, batch mode).
 - `hosts sync` builds a wheel from this installation and, for each SSH host, checks the recorded command's version. If it differs (or the recorded command is a versioned path of an older sync), it copies the wheel and installs it with the host's Python (`python3` on macOS and Linux, `python` on Windows; it must be 3.10 or newer):
-  - **With pipx** (as a module of that Python, next to it, or at the usual places): `pipx install --force --python <that Python> <wheel>`. There is one installed copy that pipx replaces in place, and the recorded `valtrionCommand` is the short **absolute** shim pipx exposes (the host's `PIPX_BIN_DIR`, for example `<home>/.local/bin/valtrion`), the same command the Windows host gets from `pipx install valtrion`. Before it replaces anything it checks that the host is idle (no job whose runner is alive in the jobs registry, no lease whose holder is alive, no process using the pipx environment); if it is not, or if that cannot be established, the host is reported `BLOCKED`, nothing is replaced, and you sync again later. pipx replaces its environment as a whole: if the install runs but the new command does not report the version, the report says so, the recorded command is not changed, and `pipx install --force` may have to be run on the host by hand.
+  - **With pipx** (as a module of that Python, next to it, or at the usual places): `pipx install --force --python <that Python> <wheel>`. There is one installed copy that pipx replaces in place, and the recorded `valtrionCommand` is the short **absolute** shim pipx exposes (the host's `PIPX_BIN_DIR`, for example `<home>/.local/bin/valtrion`), the same command the Windows host gets from `pipx install valtrion`. Before it replaces anything it checks that the host is idle (no job whose runner is alive in the jobs registry, no lease whose holder is alive, no process using the pipx environment); if it is not, or if that cannot be established, the host is reported `BLOCKED`, nothing is replaced, and you sync again later. pipx replaces its environment as a whole: if the install runs but the new command does not report the version, the report says so, the recorded command is not changed, and `pipx install --force` may have to be run on the host over SSH.
   - **Without pipx**: a virtual environment in `~/.valtrion/core/<version>` as before, plus a stable link `~/.valtrion/bin/valtrion` (a `valtrion.cmd` file on Windows) that is moved to the new version only after that version answers; the link is the recorded command.
   - **Old versions.** Without pipx, a sync then removes `core/<X.Y.Z>` folders strictly older than the version it installed. Never removed: folders whose name is not a plain version, newer versions (another machine may have synced a newer core), symbolic links, the target of the stable link and the recorded command's folder. Nothing is removed while the host has an active job or a lease whose holder is alive, or if that cannot be established; a folder a process has on its command line stays; a folder that cannot be removed is named in the report. The process list is read in a UTF-8 locale (`LC_ALL` `en_US.UTF-8`, else `C.UTF-8`; UTF-8 output of PowerShell on Windows), and vis (`M-P...`) or `\xNN` escapes are also matched; when the list cannot be read, is not UTF-8, is empty or does not show the helper's own arguments readably (a non-ASCII home folder on a host without a UTF-8 locale), every version stays and the report says why (`old versions were kept: the process list could not be read (...)`). With pipx nothing is removed unless you pass `--prune` (which also removes a local `tools/install.py --venv` install that is older); a stable link left from the earlier fallback is repointed to the pipx command.
   The new command must report this version before it is recorded in `hosts.json`; otherwise the old record stays. `--only HOST` limits the sync. A host that is unreachable or fails is reported, and the command exits 2.
@@ -96,7 +98,7 @@ valtrion doctor --host mac
 
 ```json
 { "schema": "valtrion.compat/1", "package": "com.goryned.valtrion.unity",
-  "ranges": [ { "package": "0.7.x", "core": ">=0.7.0,<0.8" } ] }
+  "ranges": [ { "package": "1.0.x", "core": ">=1.0.0,<2" } ] }
 ```
 
 `valtrion doctor --project` reads the package version of the project from `Packages/packages-lock.json` and checks it against the table. The result is `ok`, `skipped` (the project does not use the package), or `BLOCKED` with the action to take: update the package to a listed version, or install a core that lists it. The Unity package has its own version and release lifecycle; the core and the package are not released together.
@@ -105,16 +107,4 @@ A project names its Unity project with a `tools/valtrion/valtrion.json` in the r
 
 ## Moving from the earlier tool
 
-Valtrion replaces an earlier tool with the same behaviour under different names. There are no compatibility layers: nothing is aliased, and the old names do not work.
-
-| Earlier tool | Valtrion |
-| --- | --- |
-| command `gdv` | command `valtrion` (also `python -m valtrion`) |
-| home directory of the earlier tool | `~/.valtrion` |
-| environment variable `GDV_HOME` | `VALTRION_HOME` |
-| a per-project shim script that located and ran the CLI of the pinned package | `tools/valtrion/valtrion.json`, naming the Unity project: `{"unityProject": "<path relative to the file>"}`; the installed `valtrion` is used |
-| CLI shipped inside the Unity package | CLI installed separately; compatibility is checked with `compat.json` |
-
-Unchanged on purpose: the schema ids `gdv.*/1`, the `-gdv*` launch arguments, the `GDV_*` environment variables read by apps and tools, the `GDV-RESULT` line, and the format of lease files.
-
-While both tools are in use on one machine, set `leasesDir` in `host.json` to the old tool's leases folder, so the two never hold the same device; remove it afterwards. See [work-root.md](work-root.md). State is not migrated: `hosts.json`, `host.json` and `registry.json` are created fresh in the new home (`valtrion hosts add`, `valtrion devices --refresh`).
+Valtrion replaces an earlier tool whose command was `gdv`. The old names do not work and state is not migrated: the command is `valtrion`, the home directory `~/.valtrion` (`VALTRION_HOME` instead of `GDV_HOME`), and a project names its Unity project in `tools/valtrion/valtrion.json`. Unchanged on purpose: the schema ids `gdv.*/1`, the `-gdv*` launch arguments, the `GDV_*` variables that apps and tools read, the `GDV-RESULT` line and the format of lease files. While both tools are in use on one machine, point `leasesDir` in `host.json` to the old tool's leases folder, so that they never take the same device ([work-root.md](work-root.md)).

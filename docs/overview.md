@@ -54,4 +54,4 @@ State is kept as files: a run folder per job under the artifacts root holds `job
 
 ## Where to go next
 
-[install.md](install.md) to install, [cli.md](cli.md) for commands, [trust-model.md](trust-model.md) for what runs project code.
+[agent-guide.md](agent-guide.md) for what an agent runs when you ask in plain words, [install.md](install.md) to install, [cli.md](cli.md) for commands, [trust-model.md](trust-model.md) for what runs project code.

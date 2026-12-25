@@ -94,7 +94,7 @@ def foreground(home: Path, port: int, no_tray: bool, open_page: bool, out: TextI
                 return 0
             except OSError as error:  # no desktop for an icon (a service session): the page still works
                 print(f"No tray icon: {error}", file=out)
-        print(f"Valtrion dashboard: {url}", file=out)
+        print(f"Valtrion dashboard: {url}", file=out, flush=True)  # an agent runs this in the background and reads the link from a file
         try:
             threading.Event().wait()
         except KeyboardInterrupt:

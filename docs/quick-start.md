@@ -2,6 +2,8 @@
 
 Install Valtrion and run your first supervised checks in about five minutes. No Unity, device or other dependency is needed. For a Unity project, continue with the [Unity Quick Start](unity-quick-start.md) afterwards.
 
+**With an AI agent** you need none of the commands below. Tell it: "Set up Valtrion in this project. Follow https://raw.githubusercontent.com/GORYNED/Valtrion/main/docs/ai-agent-setup.md", and afterwards ask in your own words ([what you can ask](agent-guide.md)). This page is the same flow by hand, in a terminal.
+
 You need Python 3.10 or newer.
 
 ## 1. Install
@@ -75,4 +77,4 @@ Read the [changelog](../CHANGELOG.md) first. On SSH hosts run `valtrion hosts sy
 
 - A longer example with a catalog check, invalid input and a timeout: [examples/python-check](../examples/python-check/README.md) (needs a checkout of this repository).
 - Checking a Unity app: [Unity Quick Start](unity-quick-start.md). Unity is the only ready application integration. Other engines can use command jobs; see [architecture](ARCHITECTURE.md) and the [roadmap](../ROADMAP.md).
-- Let an AI agent do the setup: [AI-agent setup](ai-agent-setup.md).
+- Let an AI agent do the setup and the daily work: [AI-agent setup](ai-agent-setup.md), [agent guide](agent-guide.md).
