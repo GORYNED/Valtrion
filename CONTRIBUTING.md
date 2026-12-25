@@ -59,7 +59,7 @@ AI-assisted changes are welcome; whoever submits one has reviewed and checked it
 
 ### CodeRabbit review
 
-[CodeRabbit](https://coderabbit.ai) is the automated reviewer for pull requests. Its review is not a required check, and it replaces neither the steps above nor the maintainer's decision.
+[CodeRabbit](https://coderabbit.ai) is the automated reviewer for pull requests. Its review is not a required check, and it replaces neither the steps above nor the maintainer's decision. Its settings are in [.coderabbit.yaml](.coderabbit.yaml), shared with GORYNED/EmbrAIon: change the two together.
 
 While this repository has fewer than 10 stars, a review may not start by itself ([plans](https://docs.coderabbit.ai/management/plans)). To start one, comment on the pull request:
 
