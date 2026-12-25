@@ -9,6 +9,7 @@ import hmac
 import json
 import os
 import secrets
+import socketserver
 import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -127,6 +128,12 @@ class DashboardServer(ThreadingHTTPServer):
         self.token = token
         self._collector = collector
         self._lock = threading.Lock()
+
+    def server_bind(self) -> None:
+        """Without the name lookup of `HTTPServer.server_bind`: it asks the DNS for the name of 127.0.0.1, which took 35 s on a Mac
+        whose resolver did not answer, and nothing here uses the name."""
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def snapshot(self) -> dict:
         with self._lock:

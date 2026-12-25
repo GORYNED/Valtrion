@@ -2,6 +2,8 @@
 
 Install the CLI, add the Unity package to a project, then run a small plan in the Editor. This checks the integration; it does not test your game's behavior or prove anything about a physical device.
 
+**With an AI agent** you do none of this yourself. Tell it in your Unity project: "Set up Valtrion with the Unity package and run the smoke test. Follow https://raw.githubusercontent.com/GORYNED/Valtrion/main/docs/ai-agent-setup.md". It edits the manifest, copies the files and starts the Editor in the background; you only close the project in Unity while it runs, and sign in to Unity if this machine has no license yet. The steps below are the same by hand.
+
 You need Git, Python 3.10 or newer with `venv` and `pip`, and a licensed Unity Editor matching your project's `ProjectSettings/ProjectVersion.txt`. The package declares Unity 6000.6 or newer. The repository's own test project uses Unity 6000.7.0f1 with Test Framework 1.9.0. Public HTTPS cloning and UPM Git installation need no GitHub account or token; private forks require existing access.
 
 ## 1. Install the CLI
@@ -30,7 +32,7 @@ valtrion --version
 valtrion validate examples/smoke.plan.json
 ```
 
-Expected: `valtrion 1.6.0 (contract 2)` (or a newer version that [compat.json](../compat.json) pairs with the package), and a valid `gdv.plan/1`. If you installed from the checkout, run the same commands with the CLI path the installer printed (no environment activation or `PATH` change needed).
+Expected: `valtrion 1.7.0 (contract 2)` (or a newer version that [compat.json](../compat.json) pairs with the package), and a valid `gdv.plan/1`. If you installed from the checkout, run the same commands with the CLI path the installer printed (no environment activation or `PATH` change needed).
 
 ## 2. Add the Unity package
 
@@ -45,7 +47,7 @@ In the Unity project, merge the following into `Packages/manifest.json`. Preserv
 }
 ```
 
-The package version is pinned by the release tag, so the project stays reproducible. You can also add the same URL in Window → Package Manager → + → Add package from git URL, then keep `com.unity.test-framework`. Keep an existing compatible Test Framework version; 1.8.0 is the version that Unity 6000.6 ships, 1.9.0 the one of Unity 6000.7. Since package 0.11.0 (the tag above is 1.0.0) the helper assembly `Valtrion.Unity.PlayModeTests` is an ordinary package assembly: leave out `testables`, and your test runs contain only your own tests. Projects that stay on package 0.10.x still need `"testables": ["com.goryned.valtrion.unity"]` for the test helper used below, which also brings the package's own tests into your test runs. When you upgrade an existing project to 0.11.0, remove `com.goryned.valtrion.unity` from `testables` (and the key if it is then empty) and drop any exclusion of `Valtrion.Unity.Tests` classes such as `ContractFixtureTests`; asmdef references to `Valtrion.Unity.PlayModeTests` and `editor.planAssembly` stay unchanged. To try unreleased code, point to your checkout instead with `"file:/absolute/path/to/Valtrion/integrations/unity/com.goryned.valtrion.unity"` (forward slashes; `file:C:/...` on Windows) and do not commit that absolute path. To pin an exact commit instead of a tag, use its full SHA:
+The package version is pinned by the release tag, so the project stays reproducible. You can also add the same URL in Window → Package Manager → + → Add package from git URL, then keep `com.unity.test-framework`. Keep an existing compatible Test Framework version; 1.8.0 is the version that Unity 6000.6 ships, 1.9.0 the one of Unity 6000.7. The helper assembly `Valtrion.Unity.PlayModeTests` is an ordinary package assembly: leave out `testables`, and your test runs contain only your own tests. When you upgrade a project from package 0.10.x or older, remove `com.goryned.valtrion.unity` from `testables` (and the key if it is then empty) and drop any exclusion of `Valtrion.Unity.Tests` classes such as `ContractFixtureTests`; asmdef references to `Valtrion.Unity.PlayModeTests` and `editor.planAssembly` stay unchanged. To try unreleased code, point to your checkout instead with `"file:/absolute/path/to/Valtrion/integrations/unity/com.goryned.valtrion.unity"` (forward slashes; `file:C:/...` on Windows) and do not commit that absolute path. To pin an exact commit instead of a tag, use its full SHA:
 
 ```text
 https://github.com/GORYNED/Valtrion.git?path=integrations/unity/com.goryned.valtrion.unity#<full-reviewed-commit-sha>
@@ -110,7 +112,7 @@ Verify all three pieces of evidence:
 
 After Unity resolves the package, run `valtrion doctor --project <absolute-project-path> --json`. Inspect the `project` object: its `status` must be `ok` with the Unity package of the pinned tag above (1.0.0) and an installed Core version that [compat.json](../compat.json) lists for it. `skipped` does not confirm integration. Doctor also checks tools for other platforms; unrelated missing prerequisites need not prevent this Editor smoke.
 
-The direct smoke can list unknown candidate/host metadata under `unverified`. With package 0.10.x in `testables` it can also list its intentionally malformed `test.badsignature` test fixture as an ignored registration warning (from 0.11.0 on, without `testables`, that fixture is not compiled in your project and the warning does not appear). Preserve those diagnostics. The passing XML, expected plan, all three passing steps and `smoke.complete` mark are still required; other warnings need investigation. This does not establish game behavior or device performance.
+The direct smoke can list unknown candidate/host metadata under `unverified`. Preserve those diagnostics. The passing XML, expected plan, all three passing steps and `smoke.complete` mark are still required; other warnings need investigation. This does not establish game behavior or device performance.
 
 ## Next steps
 

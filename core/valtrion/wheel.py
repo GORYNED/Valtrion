@@ -1,8 +1,8 @@
 """Builds the installable wheel of this very package with the standard library, from the files that are running.
 
 `valtrion hosts sync` and `tools/install.py` need a wheel of the version on this machine, from a checkout or from an installed copy,
-without a build backend or network access. The wheel holds the package modules, the contract schemas as `valtrion/_schemas` and the
-compatibility table as `valtrion/_compat.json`, exactly like the one `hatchling` builds from `core/pyproject.toml`.
+without a build backend or network access. The wheel holds the package modules, the contract schemas as `valtrion/_schemas`, the
+compatibility table as `valtrion/_compat.json` and the agent guide as `valtrion/_agent_guide.md`, exactly like the one `hatchling` builds from `core/pyproject.toml`.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ import zipfile
 from pathlib import Path
 
 from . import __version__
+from .guide import guide_file
 from .project import compat_file
 from .schema import default_schemas_directory
 
@@ -44,6 +45,9 @@ def package_files() -> list[tuple[str, bytes]]:
     compat = compat_file()
     if compat is not None:
         files[f"{NAME}/_compat.json"] = compat.read_bytes()
+    guide = guide_file()
+    if guide is not None:
+        files[f"{NAME}/_agent_guide.md"] = guide.read_bytes()
     license_file = next(path for path in (root / "_license.txt", root.parent / "LICENSE", root.parent.parent / "LICENSE")
                         if path.is_file())
     files[f"{NAME}/_license.txt"] = license_file.read_bytes()

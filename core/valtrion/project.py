@@ -207,7 +207,8 @@ def package_version(project: Path, package: str = UNITY_PACKAGE) -> tuple[str, s
         named = [path for path in folders if revision.startswith(path.name.split("@", 1)[1])]
         chosen = named or folders
         if len(chosen) != 1:
-            return "unknown", f"the version of {UNITY_PACKAGE} cannot be read from the package cache (open the project in Unity once)"
+            return "unknown", (f"the version of {UNITY_PACKAGE} cannot be read from the package cache "
+                               "(Unity has not resolved the packages of this project yet)")
         manifest = chosen[0] / "package.json"
     try:
         found = str(_read_json(manifest).get("version", ""))
@@ -226,7 +227,8 @@ def check_project(project: Path, core_version: str = __version__, compat_path: P
     if state == "absent":
         return {"status": "skipped", "reason": text}
     if state == "unknown":
-        return {"status": "BLOCKED", "reason": text, "action": "open the project in Unity so the package is resolved, then retry"}
+        return {"status": "BLOCKED", "reason": text, "action": "let Unity resolve the packages, then retry: "
+                f"`valtrion unity run --no-offload --project-dir \"{project}\" -- -batchmode -quit -logFile <log>`, or open the project in Unity"}
     matching = [r for r in ranges if package_matches(text, str(r["package"]))]
     if not matching:
         return {"status": "BLOCKED", "package": text, "core": core_version,

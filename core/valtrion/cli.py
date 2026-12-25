@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Callable, Sequence
 
 from . import __version__, constants
+from .guide import guide_file
 from .schema import SchemaError, UnreadableInput, Validator, validate_file
 
 #: A handler receives the parsed arguments and returns the process exit code.
@@ -88,6 +89,15 @@ def _version(_: argparse.Namespace) -> int:
     return constants.EXIT_PASS
 
 
+def _guide(_: argparse.Namespace) -> int:
+    path = guide_file()
+    if path is None:
+        print("valtrion guide: BLOCKED: the guide is missing from this installation; reinstall valtrion", file=sys.stderr)
+        return constants.EXIT_BLOCKED
+    print(path.read_text(encoding="utf-8").rstrip())
+    return constants.EXIT_PASS
+
+
 _STUB_OWNERS = {
     "install": "platform adapters",
     "launch": "platform adapters",
@@ -103,6 +113,7 @@ def _register_builtin() -> None:
     register(Command("schemas", "list the contract schema ids", "contracts", _schemas))
     register(Command("exit-code", "print the exit code of a status", "contracts", _exit_code, _configure_exit_code))
     register(Command("version", "print the core version and the CLI contract version", "contracts", _version))
+    register(Command("guide", "for AI agents: which command answers what a person asks for in plain words", "guide", _guide))
     for name, owner in _STUB_OWNERS.items():
         stub = Command(name, f"reserved for {owner}", owner)
         register(Command(name, stub.help, owner, _not_implemented(stub), _accept_rest))
@@ -125,7 +136,9 @@ _commands.register_all()
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="valtrion", description="Valtrion device validation host CLI")
+    parser = argparse.ArgumentParser(
+        prog="valtrion", description="Valtrion device validation host CLI",
+        epilog="AI agents: `valtrion guide` says which command answers what a person asks for in plain words.")
     parser.add_argument("--version", action="version", version=f"valtrion {__version__} (contract {constants.CLI_CONTRACT_VERSION})")
     sub = parser.add_subparsers(dest="command", metavar="command")
     for name in sorted(COMMANDS):

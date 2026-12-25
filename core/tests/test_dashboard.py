@@ -2,14 +2,19 @@
 from __future__ import annotations
 
 import http.client
+import io
 import json
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from valtrion import core, dashboard, dashboardpage, dashboardserver, lease, unityguard
+from valtrion import core, dashboard, dashboardcmd, dashboardpage, dashboardserver, lease, unityguard
 
 
 class FakeProbe(unityguard.Probe):
@@ -504,6 +509,14 @@ class ServerTests(HomeCase):
         connection.close()
         return response, body
 
+    def test_the_start_asks_no_name_service(self) -> None:
+        """A resolver that does not answer held the start back for 35 s."""
+        with mock.patch("socket.getfqdn", side_effect=AssertionError("a name lookup")):
+            server, state = dashboardserver.start(self.home, port=47950, collector=dashboard.Collector(self.home, FakeProbe([])))
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.assertEqual(("127.0.0.1", state["port"]), (server.server_name, server.server_port))
+
     def test_the_state_file_names_the_port_and_the_token(self) -> None:
         state = dashboardserver.read_state(self.home)
         self.assertEqual(self.port, state["port"])
@@ -554,6 +567,69 @@ class ServerTests(HomeCase):
         self.assertIsNone(dashboardserver.read_state(self.home))
         with self.assertRaises(OSError):
             self.request("GET", "/api/health")
+
+
+@unittest.skipIf(os.name == "nt", "on Windows the command starts a background process and returns")
+class LinkTests(HomeCase):
+    def test_the_link_reaches_a_file_while_the_dashboard_runs(self):
+        """An agent starts the command in the background and reads the link from the file its output goes to."""
+        environment = {key: value for key, value in os.environ.items() if key != "PYTHONUNBUFFERED"}
+        environment["VALTRION_HOME"] = str(self.home)
+        output = self.home / "dashboard.txt"
+        with open(output, "wb") as stream:
+            process = subprocess.Popen([sys.executable, "-m", "valtrion", "dashboard", "--no-open", "--port", "0"], stdout=stream,
+                                       stderr=subprocess.STDOUT, env=environment, cwd=Path(core.__file__).resolve().parents[1])
+        try:
+            deadline = time.monotonic() + 30
+            while not output.read_text(encoding="utf-8") and process.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.1)
+            self.assertIn("Valtrion dashboard: http://127.0.0.1:", output.read_text(encoding="utf-8"))
+        finally:
+            process.terminate()
+            process.wait(timeout=30)
+
+
+class StopTests(HomeCase):
+    """A recorded process id may belong to another program by now, and that program must not be ended."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.other = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE)
+        self.addCleanup(self.end_other)
+
+    def end_other(self) -> None:
+        self.other.stdin.close()
+        self.other.wait(timeout=30)
+
+    def stop(self) -> tuple[int, str]:
+        out = io.StringIO()
+        return dashboardcmd.stop_running(self.home, out), out.getvalue()
+
+    def record(self, pid: int, port: int) -> Path:
+        path = dashboardserver.state_path(self.home)
+        path.write_text(json.dumps({"pid": pid, "port": port, "token": "t"}), encoding="utf-8")
+        return path
+
+    def test_a_program_that_took_over_the_id_is_left_alone(self) -> None:
+        self.record(self.other.pid, 1)  # nothing listens on port 1
+        code, text = self.stop()
+        self.assertEqual(2, code)
+        self.assertIn(f"Process {self.other.pid} was left alone", text)
+        self.assertIsNone(self.other.poll())
+
+    def test_another_dashboard_on_the_port_does_not_vouch_for_the_id(self) -> None:
+        server, state = dashboardserver.start(self.home, port=47970, collector=dashboard.Collector(self.home, FakeProbe([])))
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.record(self.other.pid, state["port"])
+        self.assertEqual(2, self.stop()[0])
+        self.assertIsNone(self.other.poll())
+
+    def test_the_record_of_a_gone_dashboard_is_removed(self) -> None:
+        with mock.patch.object(core, "process_alive", return_value=False):
+            path = self.record(self.other.pid, 1)
+            self.assertEqual((0, "The dashboard is not running.\n"), self.stop())
+        self.assertFalse(path.exists())
 
 
 class PageTests(unittest.TestCase):

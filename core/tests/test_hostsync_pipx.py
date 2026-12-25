@@ -61,7 +61,7 @@ class SyncWithPipxTests(unittest.TestCase):
         row = self.sync(Broken(pipx=True), entry(command=f"{HOME}/.local/bin/valtrion"))
         self.assertEqual(hostsync.BLOCKED, row.status)
         self.assertIn("replaced its environment", row.reason)
-        self.assertIn("by hand", row.reason)
+        self.assertIn("`pipx install --force` is run on the host", row.reason)
         self.assertEqual([], self.recorded)
 
     def test_pipx_is_found_next_to_the_python_when_it_is_not_a_module(self):
