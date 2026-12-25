@@ -11,6 +11,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from valtrion import core, dashboard, dashboardpage, dashboardserver, lease, unityguard
 
@@ -506,6 +507,14 @@ class ServerTests(HomeCase):
         body = response.read()
         connection.close()
         return response, body
+
+    def test_the_start_asks_no_name_service(self) -> None:
+        """A resolver that does not answer held the start back for 35 s."""
+        with mock.patch("socket.getfqdn", side_effect=AssertionError("a name lookup")):
+            server, state = dashboardserver.start(self.home, port=47950, collector=dashboard.Collector(self.home, FakeProbe([])))
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.assertEqual(("127.0.0.1", state["port"]), (server.server_name, server.server_port))
 
     def test_the_state_file_names_the_port_and_the_token(self) -> None:
         state = dashboardserver.read_state(self.home)

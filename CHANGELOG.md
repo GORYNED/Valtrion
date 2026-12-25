@@ -8,6 +8,7 @@ Core (the `valtrion` Python package) and the Unity package `com.goryned.valtrion
 - **The documentation starts with one sentence for the agent.** The README, the installation page and both Quick Starts begin with what to say to an agent; the commands stay as the way by hand. The setup prompt tells the agent to run every command itself, to report in the person's language, and to leave a line about `valtrion guide` in the project's `AGENTS.md` or `CLAUDE.md`. A project set up earlier gets the line when its agent is asked to set up Valtrion again.
 - **Two messages name what an agent can run instead of a step for a person.** `doctor --project` gives the `unity run` command that resolves the project's packages without opening a window, where it said to open the project in Unity; a half-finished `hosts sync` no longer asks for a repair by hand.
 - **`dashboard` on macOS and Linux prints its link at once when its output goes to a file.** An agent that ran it in the background saw no link until the dashboard ended.
+- **The dashboard starts without a DNS lookup.** Python's web server asks for the name of 127.0.0.1 when it starts; on a Mac whose resolver did not answer, the page came 35 s late.
 
 ## 1.6.0 (2026-12-22)
 
