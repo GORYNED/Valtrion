@@ -49,7 +49,8 @@ edit every file yourself, and tell me the outcome in my language.
      stopped. Report the result together with the `Console log:` path.
    - If your shell gives up before the result, do not start it again: follow the
      job with `valtrion job watch <job id>`.
-   - What is running now, in any session: `valtrion job list`.
+   - What is running now, in any session: `valtrion job list`. Answer from it at once;
+     do not wait for a job to end.
    - The person asks in plain words; run the commands yourself. What to run for "stop
      it", "why did it hang", "show me", "update Valtrion" and the rest: `valtrion guide`.
 

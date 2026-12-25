@@ -11,6 +11,8 @@ say what came out. `valtrion guide` prints this page for the installed version.
   `valtrion <command> --help` answer most questions. Ask only when the answer changes what you would do.
 - **Answer in the person's language and words.** First the outcome, then what it means and what happens next. Give the command, the job id and
   the log path only as evidence, or when asked.
+- **Stay free to answer.** Start a check that takes longer than a minute or two in the background of your shell, say that it runs, and report
+  when it ends. A question in between gets its answer from the state now, not after the job.
 - **Report what you observed.** Only `PASS` is a success. A job that has started has no result yet.
 
 ## What the person says, what you do
@@ -20,7 +22,7 @@ say what came out. `valtrion guide` prints this page for the installed version.
 | "Set up Valtrion here" | Follow <https://github.com/GORYNED/Valtrion/blob/main/docs/ai-agent-setup.md>. |
 | "Run the tests", "check this" | Run the command written in the project's `AGENTS.md` or `CLAUDE.md`. If there is none: `valtrion job start --project <name> --label <label> --cwd . --timeout-sec <limit> --stall-sec <limit> --watch -- <command>`. In a Unity project use `valtrion unity run -- <Unity arguments>`. |
 | "Run the failed ones again" | Unity tests: `valtrion unity run --rerun-failed <results.xml> -- <the same Unity arguments>`. A pipeline: `valtrion pipeline <file> --only-failed`. Any other command: start the job again with your test tool's own option for failed tests. |
-| "What is running?", "is it stuck?" | `valtrion job list`. For each job say what it does, for how long, and what a waiting one waits for. A `valtrion unity run` stands under "Held outside these jobs". |
+| "What is running?", "is it stuck?" | `valtrion job list`, and answer at once from what it shows; it returns immediately. Do not wait for a job to end and do not use `job watch` here. How far a job has come: the end of `console.log` in its logs folder, or `valtrion job tail <job id>`. For each job say what it does, for how long, and what a waiting one waits for. A `valtrion unity run` stands under "Held outside these jobs". |
 | "How did it end?", "why did it fail?" | `valtrion job watch <job id>` waits for the end and prints the last output and the log path. Read the log, then explain the cause, not only the status. Device runs, pipelines and builds have no `console.log`: use `valtrion report --results <the logs folder that job list shows>`. |
 | "Stop it" | `valtrion job cancel <job id>`. Stop only the job the person means; if several could be meant, or another session started it, ask first. A `valtrion unity run`: see below. |
 | "Show me what is going on" | `valtrion dashboard` opens a page in the browser of this machine. On macOS and Linux it keeps running until it is stopped, so start it in the background. No browser there? Pass on the link it prints. `valtrion dashboard --stop` ends it. |

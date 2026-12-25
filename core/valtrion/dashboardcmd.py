@@ -25,17 +25,20 @@ CREATE_NO_WINDOW, CREATE_NEW_PROCESS_GROUP = 0x08000000, 0x00000200
 def running(home: Path) -> dict | None:
     """The state of the dashboard process that answers on its port, else None."""
     state = dashboardserver.read_state(home)
-    if state is None:
-        return None
+    return None if state is None or _answering_pid(state) is None else state
+
+
+def _answering_pid(state: dict) -> int | None:
+    """The process id that the dashboard on the recorded port gives, or None when no dashboard answers there."""
     try:
         connection = http.client.HTTPConnection("127.0.0.1", int(state["port"]), timeout=2)
         connection.request("GET", "/api/health")
         response = connection.getresponse()
-        response.read()
+        body = response.read()
         connection.close()
-    except (OSError, ValueError, http.client.HTTPException):
+        return int(json.loads(body)["pid"]) if response.status == 200 else None
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
         return None
-    return state if response.status == 200 else None
 
 
 def _python_for_background() -> str:
@@ -64,7 +67,18 @@ def stop_running(home: Path, out: TextIO) -> int:
     if state is None:
         print("The dashboard is not running.", file=out)
         return 0
-    pid = int(state.get("pid", 0))
+    try:
+        pid = int(state.get("pid", 0))
+    except (TypeError, ValueError):
+        pid = 0
+    if _answering_pid(state) != pid:  # after a crash or a reboot the recorded id may belong to another program by now
+        if core.process_alive(pid):
+            print(f"The dashboard does not answer. Process {pid} was left alone: it may be another program. End it yourself only if it is "
+                  "the dashboard.", file=out)
+            return 2
+        dashboardserver.state_path(home).unlink(missing_ok=True)
+        print("The dashboard is not running.", file=out)
+        return 0
     try:
         if os.name == "nt":
             subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, timeout=30, check=False, **nowindow.OPTIONS)

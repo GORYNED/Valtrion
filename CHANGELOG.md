@@ -9,6 +9,7 @@ Core (the `valtrion` Python package) and the Unity package `com.goryned.valtrion
 - **Two messages name what an agent can run instead of a step for a person.** `doctor --project` gives the `unity run` command that resolves the project's packages without opening a window, where it said to open the project in Unity; a half-finished `hosts sync` no longer asks for a repair by hand.
 - **`dashboard` on macOS and Linux prints its link at once when its output goes to a file.** An agent that ran it in the background saw no link until the dashboard ended.
 - **The dashboard starts without a DNS lookup.** Python's web server asks for the name of 127.0.0.1 when it starts; on a Mac whose resolver did not answer, the page came 35 s late.
+- **`dashboard --stop` ends only the dashboard.** It ended whatever process had the recorded id, which after a crash or a reboot could be another program. Now the dashboard has to answer with that id; otherwise the process is left alone and the command says so (exit 2).
 
 ## 1.6.0 (2026-12-22)
 

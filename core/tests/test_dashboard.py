@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import http.client
+import io
 import json
 import os
 import shutil
@@ -13,7 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from valtrion import core, dashboard, dashboardpage, dashboardserver, lease, unityguard
+from valtrion import core, dashboard, dashboardcmd, dashboardpage, dashboardserver, lease, unityguard
 
 
 class FakeProbe(unityguard.Probe):
@@ -586,6 +587,49 @@ class LinkTests(HomeCase):
         finally:
             process.terminate()
             process.wait(timeout=30)
+
+
+class StopTests(HomeCase):
+    """A recorded process id may belong to another program by now, and that program must not be ended."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.other = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE)
+        self.addCleanup(self.end_other)
+
+    def end_other(self) -> None:
+        self.other.stdin.close()
+        self.other.wait(timeout=30)
+
+    def stop(self) -> tuple[int, str]:
+        out = io.StringIO()
+        return dashboardcmd.stop_running(self.home, out), out.getvalue()
+
+    def record(self, pid: int, port: int) -> Path:
+        path = dashboardserver.state_path(self.home)
+        path.write_text(json.dumps({"pid": pid, "port": port, "token": "t"}), encoding="utf-8")
+        return path
+
+    def test_a_program_that_took_over_the_id_is_left_alone(self) -> None:
+        self.record(self.other.pid, 1)  # nothing listens on port 1
+        code, text = self.stop()
+        self.assertEqual(2, code)
+        self.assertIn(f"Process {self.other.pid} was left alone", text)
+        self.assertIsNone(self.other.poll())
+
+    def test_another_dashboard_on_the_port_does_not_vouch_for_the_id(self) -> None:
+        server, state = dashboardserver.start(self.home, port=47970, collector=dashboard.Collector(self.home, FakeProbe([])))
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.record(self.other.pid, state["port"])
+        self.assertEqual(2, self.stop()[0])
+        self.assertIsNone(self.other.poll())
+
+    def test_the_record_of_a_gone_dashboard_is_removed(self) -> None:
+        with mock.patch.object(core, "process_alive", return_value=False):
+            path = self.record(self.other.pid, 1)
+            self.assertEqual((0, "The dashboard is not running.\n"), self.stop())
+        self.assertFalse(path.exists())
 
 
 class PageTests(unittest.TestCase):
