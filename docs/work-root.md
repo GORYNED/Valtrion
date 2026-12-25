@@ -22,6 +22,9 @@ Machine-local state lives under `~/.valtrion`. `VALTRION_HOME` overrides it (for
 | `checkouts/` | Default place of managed build checkouts (`checkouts/<project>/<id>`), when `host.json` names no `path` |
 | `checkout-records/` | One record per managed checkout a job used, so `doctor` can tell a lost checkout from one never created |
 | `repeat-guard/` | One record per pipeline start while `repeatGuard.windowSec` is set (key of its inputs, job id, time); pruned a day after the window |
+| `builds/` | Published builds, reused by key (`valtrion builds`) |
+| `unity-result-cache/` | Stored results of `unity run`, shared by every working copy on the host |
+| `tools/` | Staged copies of the CLI that macOS background jobs run |
 
 ### Working state, not cache
 
@@ -172,4 +175,4 @@ A lease is a lock file created exclusively under `leases/`, holding a `gdv.lease
 
 ## Supervisor
 
-Every step runs with a hard timeout and a stall window (default 600 s; 180 s for short operations; neither can be disabled). Progress is growth of the log or of watched files, an advancing `seq` in a heartbeat file (when one is given, log growth no longer counts, so a stuck app that spams its log still stalls), and, opt-in, CPU time of the process tree. A hung step is killed with its whole tree (a Windows Job Object, a POSIX process group) and classified `STALL` or `TIMEOUT`. A `GDV-RESULT <status>` line written by the app is stricter than its exit code.
+Every step runs with a hard timeout and a stall window (default 600 s; 180 s for short operations; neither can be disabled, except in `unity run`, where `--timeout-sec` is 0, no limit, by default and `--stall-sec 0` turns the stall check off). Progress is growth of the log or of watched files, an advancing `seq` in a heartbeat file (when one is given, log growth no longer counts, so a stuck app that spams its log still stalls), and, opt-in, CPU time of the process tree. A hung step is killed with its whole tree (a Windows Job Object, a POSIX process group) and classified `STALL` or `TIMEOUT`. A `GDV-RESULT <status>` line written by the app is stricter than its exit code.
