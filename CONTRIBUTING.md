@@ -57,6 +57,18 @@ Logos, banners and the project facts shown on goryned.com live in [publishing](p
 
 AI-assisted changes are welcome; whoever submits one has reviewed and checked it.
 
+### CodeRabbit review
+
+[CodeRabbit](https://coderabbit.ai) is the automated reviewer for pull requests. Its review is not a required check, and it replaces neither the steps above nor the maintainer's decision.
+
+While this repository has fewer than 10 stars, a review may not start by itself ([plans](https://docs.coderabbit.ai/management/plans)). To start one, comment on the pull request:
+
+- `@coderabbitai review` reviews what changed since its last review. Use it again after pushing fixes.
+- `@coderabbitai full review` reviews the whole pull request again, and works on a draft too.
+- `@coderabbitai rate limit` shows how many reviews are left; the free plan limits them per developer per hour.
+
+Check each finding before acting on it: fix it, or reply why not. Your replies are public and follow [Keep real names out](#keep-real-names-out).
+
 Keep GitHub Actions pinned to full commit SHAs with a version comment. Do not publish packages or releases as part of an ordinary contribution; releases are made only by the maintainers' manual Release workflow, see [releasing](docs/releasing.md).
 
 Report security issues through [SECURITY.md](SECURITY.md), rather than a public bug report.
