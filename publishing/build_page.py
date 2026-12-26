@@ -77,10 +77,13 @@ def image(path):
 
 
 def trident(key):
-    """The mark, as an inline SVG whose gradient ids are unique on the page."""
+    """The mark, as an inline SVG whose gradient ids are unique on the page.
+
+    Inline SVG needs no xmlns, and the site refuses a page that holds a plain http address."""
     svg = runpy.run_path(str(BRAND))["TRIDENT_SVG"]
     svg = re.sub(r' id="(?!vt)[^"]*"', "", svg)
     svg = re.sub(r'(id="|url\(#)vt', rf"\1valtrion-{key}-", svg)
+    svg = svg.replace(' xmlns="http://www.w3.org/2000/svg"', "")
     return svg.replace('class="trident"', 'class="valtrion-trident"').replace("\n", "")
 
 
