@@ -106,8 +106,9 @@ def trace(lang, texts):
         return 90 + second * 108
 
     last = len(lines) - 1
-    out = [f'<svg class="valtrion-trace" viewBox="0 0 1440 330" role="img">',
-           f'  <desc>{e(run["description"][lang])}</desc>',
+    name = e(run["description"][lang])
+    out = [f'<svg class="valtrion-trace" viewBox="0 0 1440 330" role="img" aria-label="{name}">',
+           f'  <desc>{name}</desc>',
            f'  <path class="valtrion-live" d="M30 190{pulse(x(0), 108, len(lines), 190, 68)}"/>',
            f'  <path class="valtrion-flat" d="M{x(last) + 18} 190 L1340 190"/>']
     for number, line in enumerate(lines):
