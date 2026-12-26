@@ -16,10 +16,11 @@ import re
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
-from . import artifacts, buildcache, compare as comparing, config, constants, core, devicecache, diskspace, doctor, hostsync, jobs, lease, offload as offloading, outputs, project, providers, remote, repeatguard, scratch, submit, supervise, wheel, workroot
+from . import artifacts, buildcache, compare as comparing, config, constants, core, devicecache, diskspace, doctor, hostsync, jobs, lease, offload as offloading, outputs, project, providers, remote, repeatguard, scratch, submit, supervise, unityruns, wheel, workroot
 from . import __version__
 from .adapter import DeviceInfo
 from .cli import Command, register
@@ -559,15 +560,15 @@ def _configure_job(parser: argparse.ArgumentParser) -> None:
     start.add_argument("--watch", action="store_true", help="after starting, follow the job to its end")
     _add_host_options(start)
     start.add_argument("command_line", nargs=argparse.REMAINDER, help="-- command and arguments")
-    listing = sub.add_parser("list", help="what is running or waiting now, in every project and session, and what ended last")
-    listing.add_argument("--json", action="store_true", help="print the jobs and the held leases as JSON")
-    listing.add_argument("--limit", type=int, default=5, help="how many ended jobs to show (default 5)")
+    listing = sub.add_parser("list", help="what is running or waiting now, in every project and session (jobs and `unity run`s), and what ended last")
+    listing.add_argument("--json", action="store_true", help="print the jobs, the Unity runs and the held leases as JSON")
+    listing.add_argument("--limit", type=int, default=5, help="how many ended jobs, and how many ended Unity runs, to show (default 5)")
     _add_host_options(listing)
-    texts = {"status": "print job.json of one job", "tail": "print the events of one job from a byte offset",
-             "watch": "follow a job to its end; the exit code is its result", "cancel": "stop a job and release its leases"}
+    texts = {"status": "print what is known of one job or Unity run", "tail": "print the events of one job from a byte offset",
+             "watch": "follow a job to its end; the exit code is its result", "cancel": "stop a job or a Unity run and release its leases"}
     for name, help_text in texts.items():
         child = sub.add_parser(name, help=help_text)
-        child.add_argument("job_id")
+        child.add_argument("job_id", help="the id that `job list` shows")
         _add_host_options(child)
         if name in ("tail", "watch"):
             _watch_options(child)
@@ -598,6 +599,8 @@ def _job(arguments: argparse.Namespace) -> int:
             return _forward(arguments, entry)
         if action == "list":
             return _job_list(arguments)
+        if unityruns.is_run_id(arguments.job_id):
+            return _unity_run(arguments)
         directory = _job_directory(arguments.job_id)
         if action == "status":
             job = jobs.JobStore(directory).read_job()
@@ -609,8 +612,52 @@ def _job(arguments: argparse.Namespace) -> int:
         else:
             _out(jobs.cancel_job(directory))
         return constants.EXIT_PASS
-    except (jobs.JobError, config.ConfigError, ValueError) as error:
+    except (jobs.JobError, unityruns.RunError, config.ConfigError, ValueError) as error:
         return _blocked("job", str(error))
+
+
+def _unity_run(arguments: argparse.Namespace) -> int:
+    """`job status`, `job cancel` and `job tail` of a `valtrion unity run` on this machine (its id is in `job list`)."""
+    if arguments.action == "tail":
+        return _blocked("job", f"{arguments.job_id} is a `valtrion unity run`, which has no event log; see `valtrion job status {arguments.job_id}`")
+    if arguments.action == "status":
+        _out(unityruns.find(arguments.job_id))
+        return constants.EXIT_PASS
+    try:
+        answer, over = unityruns.stop(arguments.job_id)
+    except OSError as error:
+        return _blocked("job", f"the request to stop {arguments.job_id} cannot be written: {error}")
+    _out(answer)
+    return constants.EXIT_PASS if over else constants.EXIT_BLOCKED
+
+
+def _unity_run_watch(run_id: str, poll_sec: float) -> int:
+    """`job watch` of a `valtrion unity run` on this machine: a line when it goes on to something else, then its result."""
+    shown = None
+    while True:
+        run = unityruns.find(run_id)
+        activity = run["activity"]
+        if activity in ("ended", "lost"):
+            break
+        waiting = run["waiting"] or {}
+        line = f"waiting for {waiting.get('resource')}: {waiting.get('holder')}" if waiting else activity
+        if line != shown:
+            shown = line
+            print(line, flush=True)
+        time.sleep(max(poll_sec, 0.2))
+    status, reason = run["status"], run["reason"]
+    if activity == "lost":
+        status, reason = constants.BLOCKED, "its process is gone; the run has no result"
+    if run["log"]:
+        print(f"Unity log: {run['log']}")
+    if status == constants.CANCELLED:
+        # Programs read the last line and know only `STATUSES` (`supervise` skips a line with another word), and a cancelled job is BLOCKED there too.
+        print("The run was CANCELLED (somebody stopped it). The line below says BLOCKED, because it has no status of its own for that.")
+        status, reason = constants.BLOCKED, f"{constants.CANCELLED}: {reason}" if reason else constants.CANCELLED
+    elif status not in constants.STATUSES:
+        status = constants.BLOCKED
+    print(f"GDV-RESULT {status} job={run_id}{f' reason={reason}' if reason else ''}", flush=True)
+    return constants.exit_code_for_status(status)
 
 
 def _job_start(arguments: argparse.Namespace, entry: config.HostEntry | None) -> int:
@@ -720,14 +767,17 @@ def _job_list(arguments: argparse.Namespace) -> int:
     home, now = core.valtrion_home(), core.now()
     found = dashboard.job_overview(home, now, max(arguments.limit, 0))
     held = dashboard.leases(home, now)
+    runs = unityruns.overview(home, now, dashboard.lease_sessions(held), max(arguments.limit, 0))
     if arguments.json:
-        _out({"jobs": found, "leases": held})
+        _out({"jobs": found, "leases": held, "unityRuns": runs})
     else:
-        print("\n".join(jobtext.job_overview(found, held, arguments.limit)))
+        print("\n".join(jobtext.job_overview(found, held, arguments.limit, runs)))
     return constants.EXIT_PASS
 
 
 def _job_watch(arguments: argparse.Namespace, entry: config.HostEntry | None) -> int:
+    if entry is None and unityruns.is_run_id(arguments.job_id):
+        return _unity_run_watch(arguments.job_id, arguments.poll_sec)
     root = config.load_host_settings().artifacts_root
     if entry is None:
         directory = _job_directory(arguments.job_id)
@@ -1711,13 +1761,14 @@ def _configure_unity(parser: argparse.ArgumentParser) -> None:
     run = sub.add_parser("run", allow_abbrev=False,  # `--rerun` must not pass for `--rerun-failed`: the option is rewritten from the raw command line
                          help="run Unity in batch mode under the host's unity-project and unity-editor leases and the watchdog",
                          description="valtrion unity run [options] -- <Unity arguments>. The last stdout line is STATUS <name>; "
-                                     "exit codes: PASS 0, FAIL 1, BLOCKED 2, STALL and TIMEOUT 3; with --rerun-failed also 4 (STATUS NOTHING_TO_RUN: no failed test, nothing ran), "
+                                     "exit codes: PASS 0, FAIL 1, BLOCKED and CANCELLED (somebody stopped the run) 2, STALL and TIMEOUT 3; with --rerun-failed also 4 (STATUS NOTHING_TO_RUN: no failed test, nothing ran), "
                                      "which a script run with `set -e` must handle.")
     run.add_argument("--project-dir", type=Path, help="Unity project (when the Unity arguments carry no -projectPath); default: GDV_UNITY_PROJECT or tools/valtrion/valtrion.json")
     run.add_argument("--unity", help="path of the Unity executable (or a macOS .app) instead of the Editor of ProjectSettings/ProjectVersion.txt")
     run.add_argument("--lease-wait", type=_finite_seconds, default=None, metavar="SEC",
                      help="seconds to wait for the project and an Editor slot before BLOCKED (default: leaseWaitSec of host.json, 1800)")
-    run.add_argument("--timeout-sec", type=_finite_seconds, default=0.0, metavar="N", help="hard timeout of Unity; 0 (default) = none")
+    run.add_argument("--timeout-sec", type=_finite_seconds, default=0.0, metavar="N",
+                     help="hard timeout of Unity, counted from its start (the wait for a slot is not part of it, see --lease-wait); 0 (default) = none")
     run.add_argument("--stall-sec", type=_finite_seconds, default=600.0, metavar="N",
                      help="STALL after N s without completed tests (with Unity progress reports), else -logFile growth "
                           "(default 600; 0 = off; without -logFile enabled only for -runTests)")

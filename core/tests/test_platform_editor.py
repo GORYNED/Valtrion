@@ -9,6 +9,7 @@ from unittest import mock
 from valtrion import constants, core, jobs, lease, providers
 from valtrion.providers import editor as editor_module
 from valtrion.providers.editor import EditorAdapter, normalize_nunit
+from valtrion.providers.unity import support
 from valtrion.schema import Validator
 
 RUNNER = r'''
@@ -101,6 +102,15 @@ class NUnitTests(unittest.TestCase):
         self.assertEqual(constants.FAIL, normalize_nunit(self.write("<test-run/>"))[0])
         self.assertEqual(constants.FAIL, normalize_nunit(self.write("<test-run><test-case fullname='A' result='Skipped'/></test-run>"))[0])
         self.assertEqual(constants.FAIL, normalize_nunit(self.write("not xml"))[0])
+
+
+class ToolStatusTests(unittest.TestCase):
+    def test_a_stopped_unity_run_is_blocked_in_a_result(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "log"
+            log.write_text("interrupted; Unity was stopped and the leases released\nSTATUS CANCELLED\n", encoding="utf-8")
+            self.assertEqual((constants.BLOCKED, "interrupted; Unity was stopped and the leases released"), support.read_tool_status(log))
+        self.assertNotIn(constants.CANCELLED, constants.STATUSES)
 
 
 class EditorAdapterTests(unittest.TestCase):
@@ -320,6 +330,26 @@ class EditorAdapterTests(unittest.TestCase):
         self.assertFalse(adapter._alive())  # noqa: SLF001
         self.assertEqual("free", lease.LeaseManager(self.home).status("unity-editor:slot1").state)
         self.assertEqual(constants.BLOCKED, adapter.screenshot(device, self.base / "s.png").status)
+
+    def test_the_scene_a_killed_editor_leaves_is_removed_and_nothing_else(self):
+        old, new = "InitTestScene638000000000000001.unity", "InitTestScene638000000000000002.unity"
+        assets = self.project / "Assets"
+        assets.mkdir()
+        (assets / old).write_text("there before", encoding="utf-8")
+        adapter, device, _ = self.start("hang")
+        for name in (new, new + ".meta", "Level.unity"):
+            (assets / name).write_text("x", encoding="utf-8")
+        self.assertEqual(constants.PASS, adapter.terminate(device, "editor").status)
+        self.assertEqual({old, "Level.unity"}, {path.name for path in assets.iterdir()})
+
+    def test_the_scene_stays_when_a_lease_was_lost_meanwhile(self):
+        assets = self.project / "Assets"
+        assets.mkdir()
+        adapter, device, _ = self.start("hang")
+        (assets / "InitTestScene638000000000000002.unity").write_text("maybe of another run", encoding="utf-8")
+        adapter._keeper.lost.append("unity-project:0123")  # noqa: SLF001
+        adapter.terminate(device, "editor")
+        self.assertEqual(1, len(list(assets.iterdir())))
 
     def test_paths_outside_the_data_folder_are_refused(self):
         adapter = self.adapter()

@@ -205,6 +205,7 @@ def _arguments(proc: Proc, os_name: str) -> str:
 
 
 # Loose on purpose (`"-runTests"`, `-executeMethod=X`): taking more Editors for batch jobs only blocks more.
+BATCH_JOB = "a batch job"
 _BATCH_JOB = re.compile(r"(?:^|[\s\"'])-(?:runTests|executeMethod)(?=[\s\"'=:]|$)", re.IGNORECASE)
 _PROJECT_OPTION = re.compile(r"(?:^|\s)-projectPath\s+", re.IGNORECASE)
 
@@ -250,7 +251,7 @@ def blocking_reason(proc: Proc, os_name: str, project: str | None) -> str | None
         return "its command line cannot be read"
     arguments = _arguments(proc, os_name)
     if _BATCH_JOB.search(arguments):
-        return "a batch job"
+        return BATCH_JOB
     occurrences = _project_candidates(arguments)
     if not any(occurrences):
         return "its project cannot be read"
@@ -266,6 +267,13 @@ def blocking_reason(proc: Proc, os_name: str, project: str | None) -> str | None
     except (OSError, ValueError):
         pass
     return "its project cannot be read"
+
+
+def project_name(proc: Proc, os_name: str) -> str:
+    """The folder name of the project an Editor has open, as its command line gives it ("" when it names none)."""
+    candidates = [value for values in _project_candidates(_arguments(proc, os_name)) for value in values]
+    path = next((value for value in candidates if _is_project_folder(value)), candidates[0] if candidates else "")
+    return re.split(r"[\\/]", path.rstrip("\\/"))[-1]
 
 
 def _outermost_editor(proc: Proc, table: dict[int, Proc], os_name: str) -> Proc:
@@ -300,6 +308,27 @@ def editors_outside_leases(processes: Iterable[Proc], protected_pids: Iterable[i
         if not covered:
             outside.append(proc)
     return sorted(outside, key=lambda item: item.pid)
+
+
+def blocking_editors(processes: Iterable[Proc], protected_pids: Iterable[int], os_name: str,
+                     project: str | None) -> tuple[list[tuple[Proc, str]], list[Proc]]:
+    """The Editors outside the leases: (those that hold up a run of `project`, each with the reason; the others). `project` is a
+    `project_key`; "" asks for the ones that hold up a run of any project. An import worker is not listed next to the Editor that started it."""
+    processes = list(processes)
+    table = {proc.pid: proc for proc in processes}
+    blocking: list[tuple[Proc, str]] = []
+    idle: list[Proc] = []
+    for proc in editors_outside_leases(processes, protected_pids, os_name):
+        outermost = _outermost_editor(proc, table, os_name)
+        if outermost is not proc and _outermost_editor(outermost, table, os_name) is outermost:
+            continue  # judged with `outermost`, which is in this list too: a lease that covered it would cover `proc`
+        why = blocking_reason(outermost, os_name, project)
+        if why is None:
+            idle.append(proc)
+        else:
+            name = project_name(outermost, os_name)
+            blocking.append((proc, f"{why} of project {name}" if name and why == BATCH_JOB else why))
+    return blocking, idle
 
 
 # -- the system -----------------------------------------------------------------------------------------------------------------
@@ -569,23 +598,16 @@ def check(probe: Probe, settings: GuardSettings, protected_pids: Iterable[int],
         if processes is None:
             notes.append("the process list could not be read; Unity Editors outside a lease were not checked")
         else:
-            table = {proc.pid: proc for proc in processes}
             try:
                 key = project_key(project, probe.os_name) if project is not None else None
             except (OSError, ValueError):  # a project path the system cannot take: every Editor outside the leases blocks
                 key = None
-            blocking: list[tuple[Proc, str]] = []
-            idle: list[Proc] = []
-            for proc in editors_outside_leases(processes, set(protected_pids) | {os.getpid()}, probe.os_name):
-                why = blocking_reason(_outermost_editor(proc, table, probe.os_name), probe.os_name, key)
-                if why is None:
-                    idle.append(proc)
-                else:
-                    blocking.append((proc, why))
+            blocking, idle = blocking_editors(processes, set(protected_pids) | {os.getpid()}, probe.os_name, key)
             if blocking:
                 listed = "; ".join(f"pid {p.pid}, {why} ({p.command[:_COMMAND_LIMIT]})" for p, why in blocking[:5])
                 more = f" and {len(blocking) - 5} more" if len(blocking) > 5 else ""
-                reasons.append(f"a Unity Editor runs outside any lease: {listed}{more}; stop it, or set host.json unityGuard.orphanEditors to false")
+                reasons.append(f"a Unity Editor runs outside any lease: {listed}{more}; Unity work that Valtrion did not start is "
+                               "waited for: it may be somebody's running job, so leave it and this check alone")
             if idle:
                 pids = ", ".join(str(p.pid) for p in idle[:5]) + (f" and {len(idle) - 5} more" if len(idle) > 5 else "")
                 notes.append(f"Unity Editors of other projects run outside any lease (pid {pids}); they do not block this run, "

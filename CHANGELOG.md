@@ -2,6 +2,19 @@
 
 Core (the `valtrion` Python package) and the Unity package `com.goryned.valtrion.unity` are versioned independently. The Unity changelog is in `integrations/unity/com.goryned.valtrion.unity/CHANGELOG.md`; `compat.json` lists compatible pairs.
 
+## 1.8.0 (2026-12-25)
+
+- **A `valtrion unity run` that waits says so.** While Unity of another project works outside Valtrion, a run waits, and it looked hung: `job list` showed "0 waiting" and a hash. Now the run says what it waits for, how long at most, that Unity has not started and that `--timeout-sec` counts only from its start. `job list` counts `unity run`s as running or waiting and shows the project by name, the reason, the progress and the log.
+- **`job cancel`, `job status` and `job watch` take a `unity run`.** The run has an id (its first line and `job list` show it). A cancelled run stops its own Unity and gives its leases back; no process is ended from outside.
+- **The result of a `unity run` stays.** The last 50 runs are kept with their status and reason, and after a hang, a timeout or a stop with the test that ran and the counts (these need the Unity package). `job list` and a new table on the dashboard show them.
+- **Changed: a stopped `unity run` ends as `STATUS CANCELLED`, not `STATUS BLOCKED`.** The exit code stays 2. A run that was stopped while it only waited no longer says that Unity was stopped.
+- **The dashboard does not call a slot free that a new run could not take.** While Unity works outside the leases, or too little memory is free, the slot is marked "held back" with the reason. Runs that wait are shown and counted. The view of all hosts says the same and lists the past Unity runs. After an idle time the page no longer starts with old data.
+- **A stopped test run leaves no `InitTestScene` in `Assets`.** Valtrion removes the temporary scene that its own run brought, and nothing that was there before. The Editor provider does the same.
+- **`unity run` prints the absolute path of its log**, because a relative `-logFile` starts at the folder of the caller, not at the project.
+- **`devices --refresh` prints no iOS error on Windows and Linux.** iOS devices need a Mac; a host that is none has no such devices.
+- **The message about Unity outside the leases names the project and no longer says "stop it":** it may be the running job of somebody else. It lists import workers no longer as Editors of their own, and does not name the setting that turns the check off.
+- New screenshots of the dashboard.
+
 ## 1.7.0 (2026-12-25)
 
 - **New `valtrion guide`: a person asks in plain words, the agent runs the commands.** It prints the [agent guide](docs/agent-guide.md) of the installed version, without a network: which command answers a request such as "why did it hang?", "stop it", "show me" or "update Valtrion", what to say about a result, and what only the person can do. `valtrion --help` names it. It is not tied to one agent.

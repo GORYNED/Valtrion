@@ -382,6 +382,8 @@ class IosAdapter(PlatformAdapter):
         return parse_devices(listing)
 
     def discover(self) -> Sequence[DeviceInfo]:
+        if self._os_name != "macos":  # no `devicectl` there, so no device can be attached: that is no error (`probe` says what is missing)
+            return []
         items = self._list_devices()
         idle = [item for item in items if attachable(item) and item["state"] != "connected"]
         if idle:

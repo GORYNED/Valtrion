@@ -2,7 +2,8 @@
 
 It understands `-logFile` (like Unity) plus a few test switches: `--exit N`, `--sleep SEC`, `--grow` (keep writing to the log while
 sleeping), `--text TEXT` (written to the log first), `--dump DIR` (writes argv, the leases it sees and its pid into DIR), `--print`, `--no-log` (never opens the log, like a Unity that fails first),
-`--results pass|fail` (writes an NUnit `test-run` file to `-testResults`), `--results-copy FILE` (copies FILE to `-testResults`), `--append FILE` (changes a file while it runs).
+`--results pass|fail` (writes an NUnit `test-run` file to `-testResults`), `--results-copy FILE` (copies FILE to `-testResults`), `--append FILE` (changes a file while it runs),
+`--init-scene` (leaves the scene of the Unity Test Framework in `Assets` of `-projectPath`, like an Editor that is killed).
 (also writes the text to stdout)."""
 
 import json
@@ -10,6 +11,9 @@ import os
 import sys
 import time
 from pathlib import Path
+
+
+INIT_SCENE = "InitTestScene0a1b2c3d-1111-2222-3333-444455556666.unity"
 
 
 def value(name, default=None):
@@ -26,6 +30,10 @@ def main():
         handle.flush()
     if "--print" in sys.argv:
         print(text, flush=True)
+    if "--init-scene" in sys.argv:
+        assets = Path(value("-projectPath")) / "Assets"
+        for name in (INIT_SCENE, INIT_SCENE + ".meta"):
+            (assets / name).write_text("scene of the test framework", encoding="utf-8")
     dump = value("--dump")
     if dump:
         folder = Path(dump)

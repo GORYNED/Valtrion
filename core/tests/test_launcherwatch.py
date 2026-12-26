@@ -148,7 +148,7 @@ class RunTests(UnityRunTestCase):
         with mock.patch.object(launcherwatch, "watch", side_effect=watch):
             code, lines, err = self.unity("--sleep", "60", watch_launcher=True)
         self.assertLess(time.monotonic() - started, 30)
-        self.assertEqual((constants.EXIT_BLOCKED, "STATUS BLOCKED"), (code, lines[-1]), lines)
+        self.assertEqual((constants.EXIT_BLOCKED, "STATUS CANCELLED"), (code, lines[-1]), lines)
         self.assertIn("launcher of this run", err)
         self.assertNoLeases()
 

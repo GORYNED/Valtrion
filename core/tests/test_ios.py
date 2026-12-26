@@ -138,6 +138,12 @@ class IosTests(unittest.TestCase):
         self.assertEqual(("ipad-a14", "physical", 27), (ipad.device_class, ipad.evidence, ipad.os_major))
         self.assertEqual("emulator", devices["ios:SIM-1"].evidence, "a simulator never counts as device evidence")
 
+    def test_a_host_that_is_no_mac_has_no_ios_devices_and_that_is_no_error(self):
+        for os_name in ("windows", "linux"):
+            recorder = Recorder()
+            self.assertEqual([], list(ios.IosAdapter(run=recorder, os_name=os_name, home=self.home).discover()))
+            self.assertEqual([], recorder.calls)
+
     def test_registry_adds_the_class_but_never_a_device_discovery_did_not_find(self):
         registry = config.load_registry(self.home)
         registry["devices"] = [

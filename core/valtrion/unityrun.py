@@ -3,8 +3,11 @@
 The run holds the lease on the project folder and then one slot of the host's `unity-editor` capacity (the same total every other claimant
 counts) from before Unity starts until its process tree is gone, renews both while it waits and while Unity runs, and gives them back in
 reverse order on every exit. Unity runs under the watchdog: a hard timeout, a stall window that follows the growth of the `-logFile`, and a
-lost lease each end in killing the whole process tree. Once the Unity package reports a test run, only newly completed tests count as
+lost lease each end in killing the whole process tree. A test run whose Editor did not end by itself leaves the scene of the test framework
+in `Assets`; the run removes it (`testscenes`). Once the Unity package reports a test run, only newly completed tests count as
 progress; before that, log growth counts. The last line printed on stdout is `STATUS <name>`.
+
+What a run waits for, what it does and how it ended is also kept in a small file (`unityruns`) for `job list` and the dashboard.
 
 An Edit Mode or Play Mode test run with a key (`unitycache`) is answered from the host's result cache when an identical run passed
 before, under the project lease and without an Editor slot or Unity; while it runs, the lease `unity-result:<key>` tells other sessions that the key is being
@@ -27,7 +30,7 @@ import time
 from pathlib import Path
 from typing import Callable, Sequence, TextIO
 
-from . import config, constants, core, lease, lfs, launcherwatch, platformskip, progresswindow, supervise, testprogress, unitycache, unityguard, windowisolation
+from . import config, constants, core, lease, lfs, launcherwatch, platformskip, progresswindow, supervise, testprogress, testscenes, unitycache, unityguard, unityruns, windowisolation
 from .providers.unity import support
 
 DEFAULT_LEASE_WAIT_SEC = 1800.0
@@ -127,6 +130,14 @@ def _platform_skips(results_file: Path, status: str, reason: str | None) -> tupl
     if not verdict.ok:
         return status, reason
     return constants.PASS, f"{verdict.skipped} test(s) marked {platformskip.CATEGORY} were skipped on this platform"
+
+
+def _with_running_test(reason: str | None, tests: dict | None) -> str | None:
+    """The reason of a run that did not end by itself, with the test that ran then (only the Unity package reports it)."""
+    if not tests or not tests["current"]:
+        return reason
+    where = f"the test that ran: {tests['current']} ({tests['done']} of {tests['total']} done)"
+    return f"{reason}; {where}" if reason else where
 
 
 def _absolute(text: str) -> Path:
@@ -381,9 +392,47 @@ def run(
     stop_watching = threading.Event()
     handlers = _Handlers()
     guard_poll = guard_poll_sec if guard_poll_sec is not None else max(poll_sec, GUARD_POLL_SEC)
+    record = unityruns.Recorder(home, session, what, project, log_file)
+    _say(err, f"run {record.id}: project {project.name}" + (f", log {log_file}" if log_file is not None else ""))
+    #: What the run waits for now, in words, and what was already explained once.
+    waits_for = "the Unity project"
+    explained: set[str] = set()
 
     def waiting(reason: str, waited_sec: float) -> None:
+        if waits_for not in explained:
+            explained.add(waits_for)
+            _say(err, f"waiting for {waits_for}, up to {max(0.0, deadline - time.monotonic()):.0f} s (--lease-wait). Unity has not started yet"
+                 + (", and --timeout-sec counts only from its start" if timeout_sec > 0 else "")
+                 + f". To stop the wait: valtrion job cancel {record.id}")
         _say(err, lease.waiting_message(reason, waited_sec))
+        record.waiting(waits_for, reason, waited_sec)
+
+    #: The result, for the file of the run. It is written at the end of the clean-up, when the leases are free.
+    ended: list[tuple[str, str | None]] = []
+    #: The last progress the Unity package reported, read before its file is removed.
+    tests: dict | None = None
+    unity_started = False
+    stop_requested = threading.Event()
+    #: The scenes of the test framework that were there before Unity started; None: nothing may be removed.
+    scenes_before: frozenset[str] | None = None
+
+    def finish(status: str, reason: str | None) -> int:
+        ended.append((status, reason))
+        return _result(out, status, reason)
+
+    def stopped(cause: str) -> int:
+        nonlocal tests
+        if not unity_started:
+            return finish(constants.CANCELLED, f"{cause}; Unity had not started, the leases were released")
+        tests = tests or testprogress.read(progress_file)
+        return finish(constants.CANCELLED, _with_running_test(f"{cause}; Unity was stopped and the leases released", tests))
+
+    def watch_stop_request() -> None:
+        while not stop_watching.wait(cancel_poll_sec):
+            if record.stop_requested():
+                stop_requested.set()
+                _thread.interrupt_main()
+                return
 
     #: The result cache markers this run may hold: they only tell other sessions that a key is being computed, so losing one must
     #: not stop Unity.
@@ -402,29 +451,31 @@ def run(
             input_watcher = threading.Thread(target=_watch_input, args=(lifeline, stop_watching, lambda text: _say(err, text)), name="valtrion-unity-input-watch", daemon=True)
             input_watcher.start()
         if watch_launcher and lifeline is None and os.name == "nt":
-            threading.Thread(target=launcherwatch.watch, args=(stop_watching, lambda text: (_say(err, f"{text}; stopping Unity"), _thread.interrupt_main()),
+            threading.Thread(target=launcherwatch.watch, args=(stop_watching, lambda text: (_say(err, f"{text}; stopping this run"), _thread.interrupt_main()),
                                                                lambda text: _say(err, text)), name="valtrion-unity-launcher-watch", daemon=True).start()
+        threading.Thread(target=watch_stop_request, name="valtrion-unity-stop-watch", daemon=True).start()
         try:
             try:
                 may_hold.append(project_resource)
                 taken = manager.acquire(project_resource, owner, session, ttl_sec, what, pid, worktree=str(project),
                                         wait_sec=max(0.0, deadline - time.monotonic()), poll_sec=poll_sec, on_wait=waiting)
                 if not taken.acquired:
-                    return _result(out, constants.BLOCKED, taken.reason)
+                    return finish(constants.BLOCKED, taken.reason)
                 keeper.add(project_resource)
+                record.went_on()
                 keeper.start()  # the project lease is renewed while this run waits for a slot
                 if prepare is not None:
                     prepare_started = time.monotonic()
                     problem = prepare()
                     deadline += time.monotonic() - prepare_started
                     if problem:
-                        return _result(out, constants.BLOCKED, problem)
+                        return finish(constants.BLOCKED, problem)
                     if not project.is_dir():
-                        return _result(out, constants.BLOCKED, f"the Unity project folder {project} does not exist")
+                        return finish(constants.BLOCKED, f"the Unity project folder {project} does not exist")
                     if editor is None:
                         found, problem = support.find_editor(support.project_unity_version(project), core.local_os(), os.environ)
                         if found is None:
-                            return _result(out, constants.BLOCKED, problem)
+                            return finish(constants.BLOCKED, problem)
                         editor = found["path"]
                 if lfs_cache is not None:
                     # Under the project lease (no other run writes this tree) and before the slot (a download holds no Editor slot).
@@ -440,27 +491,33 @@ def run(
                     if preflight.pointers or not preflight.ok:
                         _say(out, "LFS-PREFLIGHT " + json.dumps(preflight.describe(), sort_keys=True))
                     if not preflight.ok:
-                        return _result(out, constants.BLOCKED, preflight.reason)
+                        return finish(constants.BLOCKED, preflight.reason)
                 if cache is not None:  # under the project lease: the project, then the marker of the key, then the slot
                     marker_started = time.monotonic()
+                    waits_for = "the result of an identical run"
                     answered, cache = _cache_step(cache, hold_marker, manager, keeper, owner, session, pid, ttl_sec, what, project,
                                                   read_cache, max(0.0, deadline - time.monotonic()), poll_sec, waiting, cache_root, out, err)
                     if answered is not None:
+                        hit = answered == constants.EXIT_PASS
+                        ended.append((constants.PASS, "answered from the result cache; Unity was not started") if hit else
+                                     (constants.BLOCKED, "the cached result cannot be written to -testResults"))
                         return answered
+                    record.went_on()
                     deadline += time.monotonic() - marker_started  # waiting for another session leaves the slot its own wait
                 may_hold += [lease.slot_resource(lease.UNITY_EDITOR_RESOURCE, number) for number in range(1, capacity + 1)]
                 # The slot is taken only once no Editor runs outside a lease and enough memory is free (the gate), all within the same
                 # wait budget: a run that waits for such an Editor holds the project lease but leaves the slot to others.
                 gate = unityguard.Gate(manager, guard_settings, probe, guard_poll, lambda text: _say(err, text), reserve_session=session,
                                        project=project)
+                waits_for = "a free Unity Editor slot"
                 slot = manager.acquire_slot(lease.UNITY_EDITOR_RESOURCE, capacity, owner, session, ttl_sec, what, pid,
                                             wait_sec=max(0.0, deadline - time.monotonic()), poll_sec=poll_sec, on_wait=waiting,
                                             precondition=gate)
                 if not slot.acquired:
-                    return _result(out, constants.BLOCKED, slot.reason)
+                    return finish(constants.BLOCKED, slot.reason)
                 keeper.add(slot.lease.resource)
                 if lost_leases():
-                    return _result(out, constants.BLOCKED, f"the lease(s) {', '.join(lost_leases())} were lost before Unity started")
+                    return finish(constants.BLOCKED, f"the lease(s) {', '.join(lost_leases())} were lost before Unity started")
 
                 console = work / "console.log"
                 cancel = work / "cancel"
@@ -488,14 +545,19 @@ def run(
                 # The Editor part of the Unity package writes how far the tests have come into this file (dashboard, progress window).
                 unity_environment = {**windowisolation.environment(os.environ, on_hidden_desktop), testprogress.ENVIRONMENT_VARIABLE: str(progress_file)}
                 outcome = None
+                if test_run:
+                    scenes_before = testscenes.present(project)
+                record.unity_started()
+                unity_started = True
                 try:
                     outcome = supervise.supervise([editor, *args], watchdog, console, None, unity_environment, exit_codes=UNITY_EXIT_CODES,
                                                   hidden_desktop=on_hidden_desktop)
                 finally:
                     if window is not None and outcome is None:  # an interrupt: there is no result to show
-                        window.finish(constants.BLOCKED, "interrupted")
+                        window.finish(constants.CANCELLED, "interrupted")
                 stop_watching.set()
                 watcher.join(timeout=5)
+                tests = testprogress.read(progress_file)
                 lost = f"the lease(s) {', '.join(lost_leases())} were lost while Unity ran"
                 if outcome.cancelled:
                     status, reason = constants.BLOCKED, f"{lost}; Unity was stopped"
@@ -504,6 +566,8 @@ def run(
                     status, reason = classify(outcome, log_file if _log_is_new(log_file, before) else console)
                     if status == constants.FAIL and outcome.returncode == PLATFORM_SKIP_EXIT_CODE and results_file is not None                             and _log_is_new(results_file, results_state):
                         status, reason = _platform_skips(results_file, status, reason)
+                    if status in (constants.STALL, constants.TIMEOUT):
+                        reason = _with_running_test(reason, tests)
                     if lost_leases():  # Unity had already ended: its own result stands, with the note
                         reason = f"{reason}; note: {lost}" if reason else f"note: {lost}"
                 if window is not None:
@@ -513,21 +577,29 @@ def run(
                     _say(err, text.rstrip("\n"))
                 if cache is not None and status == constants.PASS:
                     _say(err, keep_result(cache, cache_root, _log_is_new(cache.result_path, results_before)))
-                return _result(out, status, reason)
+                return finish(status, reason)
             except Interrupted as stop:
-                return _result(out, constants.BLOCKED, f"interrupted ({stop}); Unity was stopped and the leases released")
+                return stopped("stopped by `valtrion job cancel`" if stop_requested.is_set() else f"interrupted ({stop})")
             except KeyboardInterrupt:
-                return _result(out, constants.BLOCKED, "interrupted; Unity was stopped and the leases released")
+                return stopped("interrupted")
         finally:
             def clean_up() -> None:
                 handlers.cleaning = True  # signals during the release change nothing; the handlers stay until the end of the block
                 stop_watching.set()
+                # Before the project is given back: the next run in it has a scene of its own there. Not after a lost lease, for the same reason.
+                if unity_started and project_resource not in keeper.lost:
+                    removed = testscenes.remove_new(project, scenes_before)
+                    if removed:
+                        _say(err, f"removed what the stopped test run left in Assets: {', '.join(removed)}")
+                record.releasing()
                 for resource in reversed(may_hold):  # the slot first, then the project; under the keeper's lock, so no renewal recreates one
                     keeper.add(resource)
                     keeper.release_one(resource)
                 keeper.stop()
                 progress_file.unlink(missing_ok=True)
                 shutil.rmtree(work, ignore_errors=True)
+                failure = sys.exc_info()[0]
+                record.end(*(ended[-1] if ended else (constants.BLOCKED, f"valtrion failed ({failure.__name__ if failure else 'unknown'})")), tests)
 
             for _attempt in range(2):  # a signal that lands before `cleaning` is set interrupts the first attempt; the second is complete
                 try:
@@ -656,13 +728,22 @@ def answer_from_cache(plan: unitycache.Plan, home: Path | None = None, out: Text
                     return None
                 current = _replan(plan)
                 hit = unitycache.lookup(root, current)[0] if current.key else None
-                return answer_hit(hit, current, out) if hit is not None else None
+                if hit is None:
+                    return None
+                code = answer_hit(hit, current, out)
+                handlers.cleaning = True  # answered: a signal from here on must not add a second status
+                log = option_value(current.args, "-logFile")
+                record = unityruns.Recorder(home, session, default_purpose(current.args, plan.project), plan.project,
+                                            _absolute(log) if log and log != "-" else None)
+                record.end(*((constants.PASS, "answered from the result cache; Unity was not started") if code == constants.EXIT_PASS else
+                             (constants.BLOCKED, "the cached result cannot be written to -testResults")))
+                return code
             except (ValueError, OSError):
                 return None
             except Interrupted as stop:
-                return _result(out, constants.BLOCKED, f"interrupted ({stop}); the leases were released")
+                return _result(out, constants.CANCELLED, f"interrupted ({stop}); Unity had not started, the leases were released")
             except KeyboardInterrupt:
-                return _result(out, constants.BLOCKED, "interrupted; the leases were released")
+                return _result(out, constants.CANCELLED, "interrupted; Unity had not started, the leases were released")
         finally:
             handlers.cleaning = True
             for _attempt in range(2):
