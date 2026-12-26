@@ -1,317 +1,171 @@
-/*
- * The Valtrion page on goryned.com. Every selector starts with a .valtrion- class. The site's tokens keep it in step
- * with the light and dark themes; each has a light value for use without the site. The navy panel and the blue to
- * teal accent are the project's brand and look the same in both themes.
- */
-.valtrion-page,
-.valtrion-page *,
-.valtrion-page *::before,
-.valtrion-page *::after {
-  box-sizing: border-box;
-}
+/* The Valtrion page: one run on a time line. Colours come from the dashboard; the motion is CSS only. */
+@font-face { font-family: "valtrion-display"; src: url("assets/page/geologica-cyrillic-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "valtrion-display"; src: url("assets/page/geologica-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122; }
+@font-face { font-family: "valtrion-text"; src: url("assets/page/golos-text-cyrillic-wght-normal.woff2") format("woff2"); font-weight: 400 900; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "valtrion-text"; src: url("assets/page/golos-text-latin-wght-normal.woff2") format("woff2"); font-weight: 400 900; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122; }
+@font-face { font-family: "valtrion-mono"; src: url("assets/page/jetbrains-mono-cyrillic-wght-normal.woff2") format("woff2"); font-weight: 100 800; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "valtrion-mono"; src: url("assets/page/jetbrains-mono-latin-wght-normal.woff2") format("woff2"); font-weight: 100 800; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122; }
+
 .valtrion-page {
-  --valtrion-navy: #101d33;
-  --valtrion-navy-deep: #0a1426;
-  --valtrion-ink: #f4f8ff;
-  --valtrion-blue: #0a6fd0;
-  --valtrion-sky: #00b4ff;
-  --valtrion-teal: #00e0c6;
-  margin-block: var(--space-4, 2rem) var(--space-12, 6rem);
-}
-.valtrion-page .valtrion-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr);
-  gap: clamp(var(--space-4, 2rem), 5vw, var(--space-12, 6rem));
-  align-items: center;
-  padding: clamp(var(--space-4, 2rem), 6vw, var(--space-12, 6rem));
-  border: var(--border-width, 1px) solid var(--border, #dddddd);
-  border-radius: var(--radius-lg, 28px);
+  --valtrion-bg: #f4f8fd;
+  --valtrion-surface: #fff;
+  --valtrion-ink: #0f1f36;
+  --valtrion-muted: #4d6786;
+  --valtrion-line: #cbdaec;
+  --valtrion-blue: #0a66cc;
+  --valtrion-teal: #007a72;
+  --valtrion-amber: #935800;
+  --valtrion-red: #c0262e;
+  margin-inline: calc(50% - 50vw);
+  width: 100vw;
+  padding: 0 0 72px;
   color: var(--valtrion-ink);
-  background:
-    radial-gradient(circle at 85% 45%, rgba(0, 180, 255, 0.2), transparent 45%),
-    linear-gradient(145deg, var(--valtrion-navy), var(--valtrion-navy-deep));
-  box-shadow: var(--shadow-lg, 0 30px 90px rgba(0, 0, 0, 0.1));
+  background: var(--valtrion-bg);
+  font: 400 17px/1.55 "valtrion-text", system-ui, sans-serif;
 }
-.valtrion-page .valtrion-hero-copy {
-  min-width: 0;
-  container-type: inline-size;
+:root[data-theme="dark"] .valtrion-page {
+  --valtrion-bg: #101f34;
+  --valtrion-surface: #14283f;
+  --valtrion-ink: #f5f8fc;
+  --valtrion-muted: #9bb0ca;
+  --valtrion-line: #2a4869;
+  --valtrion-blue: #3aa6ff;
+  --valtrion-teal: #00e2ca;
+  --valtrion-amber: #f5b84c;
+  --valtrion-red: #ff6b6b;
 }
-.valtrion-page :where(.valtrion-kicker, .valtrion-label) {
-  color: var(--text-tertiary, #6d6d6d);
-  font-size: var(--font-xs, 0.75rem);
-  font-weight: 750;
-  letter-spacing: var(--tracking-wider, 0.12em);
-  text-transform: uppercase;
+.valtrion-page :where(p, ul, dl, dd, h1, h2, h3, figure, li) { margin: 0; padding: 0; }
+.valtrion-page :where(ul) { list-style: none; }
+.valtrion-page :where(code) { font-family: "valtrion-mono", ui-monospace, monospace; font-size: .86em; background: none; padding: 0; border: 0; color: inherit; }
+.valtrion-wrap { max-width: 1200px; margin: 0 auto; padding: 0 24px; box-sizing: border-box; }
+
+/* the first screen */
+.valtrion-hero { padding: 44px 0 56px; }
+.valtrion-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 24px 32px; }
+.valtrion-page .valtrion-name { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; font: 600 24px/1 "valtrion-display", sans-serif; letter-spacing: -.01em; }
+.valtrion-name .valtrion-trident { width: 34px; height: 34px; }
+.valtrion-page h1 { font: 650 clamp(33px, 5vw, 62px)/1.05 "valtrion-display", sans-serif; letter-spacing: -.025em; color: var(--valtrion-ink); }
+.valtrion-page h1 span { display: block; }
+.valtrion-page .valtrion-sub { margin-top: 16px; font-size: 20px; color: var(--valtrion-muted); }
+.valtrion-links { display: flex; flex-wrap: wrap; gap: 12px; }
+.valtrion-page a.valtrion-button { display: inline-block; padding: 12px 18px; border: 1px solid var(--valtrion-ink); border-radius: 8px; color: var(--valtrion-ink); font-weight: 600; font-size: 15px; line-height: 1.2; text-decoration: none; }
+.valtrion-page a.valtrion-solid { background: var(--valtrion-ink); color: var(--valtrion-bg); }
+.valtrion-page a.valtrion-button:focus-visible, .valtrion-shot:focus-visible { outline: 3px solid var(--valtrion-blue); outline-offset: 3px; }
+
+.valtrion-trace { display: block; width: 100%; max-width: 1600px; margin: 20px auto 0; font-family: "valtrion-mono", ui-monospace, monospace; animation: valtrion-run 4.5s linear backwards; }
+.valtrion-live, .valtrion-flat, .valtrion-bad, .valtrion-wait, .valtrion-ghost { fill: none; stroke-width: 3.5; stroke-linejoin: round; }
+.valtrion-live { stroke: var(--valtrion-blue); }
+.valtrion-flat { stroke: var(--valtrion-amber); }
+.valtrion-bad { stroke: var(--valtrion-red); stroke-width: 5; }
+.valtrion-wait { stroke: var(--valtrion-amber); stroke-width: 5; }
+.valtrion-ghost { stroke: var(--valtrion-muted); stroke-dasharray: 3 9; opacity: .6; }
+.valtrion-lead { stroke: var(--valtrion-line); stroke-width: 1.5; }
+.valtrion-log { fill: var(--valtrion-ink); font-size: 15px; }
+.valtrion-tick { stroke: var(--valtrion-amber); stroke-width: 2; }
+.valtrion-second { fill: var(--valtrion-amber); font-weight: 700; }
+.valtrion-quiet { fill: var(--valtrion-muted); font-size: 14px; font-family: "valtrion-text", sans-serif; }
+.valtrion-verdict { fill: var(--valtrion-red); font: 800 76px "valtrion-display", sans-serif; }
+.valtrion-reason { fill: var(--valtrion-muted); font-size: 14px; }
+.valtrion-stamp { animation: valtrion-appear .3s 4.4s ease-out backwards; }
+.valtrion-fall { display: none; }
+.valtrion-page .valtrion-caption { max-width: 560px; margin-top: 8px; font-size: 14px; line-height: 1.5; color: var(--valtrion-muted); }
+
+/* the line goes on down the page */
+.valtrion-flow { position: relative; }
+.valtrion-section { position: relative; padding: 56px 0 8px 40px; border-left: 3px solid var(--valtrion-line); }
+.valtrion-page h2 { position: relative; max-width: 760px; font: 650 clamp(26px, 3.4vw, 40px)/1.15 "valtrion-display", sans-serif; letter-spacing: -.02em; color: var(--valtrion-ink); }
+.valtrion-page h2::before { content: ""; position: absolute; left: -49px; top: calc(.575em - 7px); width: 15px; height: 15px; border-radius: 50%; background: var(--valtrion-blue); box-shadow: 0 0 0 5px var(--valtrion-bg); }
+.valtrion-page .valtrion-body { max-width: 680px; margin-top: 16px; color: var(--valtrion-muted); }
+.valtrion-page .valtrion-small { font-size: 15px; }
+
+/* six endings */
+.valtrion-ways { margin-top: 28px; }
+.valtrion-page .valtrion-way { display: grid; grid-template-columns: 280px 240px minmax(0, 1fr); align-items: center; gap: 8px 28px; padding: 22px 0; border-top: 1px solid var(--valtrion-line); }
+.valtrion-page .valtrion-way h3 { font: 800 30px/1.1 "valtrion-display", sans-serif; color: var(--valtrion-red); overflow-wrap: anywhere; }
+.valtrion-page .valtrion-pass h3 { color: var(--valtrion-teal); }
+.valtrion-page .valtrion-blocked h3, .valtrion-page .valtrion-needs_permission h3 { color: var(--valtrion-amber); }
+.valtrion-page .valtrion-needs_permission h3 { font-size: 24px; }
+.valtrion-shape { width: 240px; max-width: 100%; height: auto; }
+.valtrion-dot { fill: var(--valtrion-teal); }
+.valtrion-pass .valtrion-live { stroke: var(--valtrion-teal); }
+.valtrion-page .valtrion-output { margin-top: 6px; color: var(--valtrion-muted); font-size: 14px; overflow-wrap: anywhere; }
+.valtrion-page .valtrion-note { padding-top: 18px; border-top: 1px solid var(--valtrion-line); font-size: 15px; color: var(--valtrion-muted); }
+
+/* what is left */
+.valtrion-files { margin-top: 28px !important; border: 1px solid var(--valtrion-line); border-radius: 14px; background: var(--valtrion-surface); }
+.valtrion-files > div { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 10px 28px; padding: 20px 24px; }
+.valtrion-files > div + div { border-top: 1px solid var(--valtrion-line); }
+.valtrion-files dt { font-weight: 600; }
+.valtrion-files dt span { display: block; margin-top: 4px; font-weight: 400; font-size: 15px; color: var(--valtrion-muted); }
+.valtrion-files dd { font-size: 14px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* plain words */
+.valtrion-asks { margin-top: 24px !important; }
+.valtrion-asks > div { display: grid; grid-template-columns: minmax(0, 460px) minmax(0, 1fr); align-items: baseline; gap: 6px 28px; padding: 18px 0; border-top: 1px solid var(--valtrion-line); }
+.valtrion-asks dt { font: 650 clamp(24px, 3vw, 36px)/1.15 "valtrion-display", sans-serif; letter-spacing: -.02em; }
+.valtrion-asks dd { color: var(--valtrion-muted); }
+
+/* the dashboard, at its real size; it scrolls sideways where the screen is narrow */
+.valtrion-page .valtrion-found { max-width: 760px; margin-top: 22px; padding-left: 16px; border-left: 4px solid var(--valtrion-red); font-size: 17px; overflow-wrap: anywhere; }
+.valtrion-shot { margin-top: 20px !important; max-width: 1100px; overflow-x: auto; border: 1px solid #2a4869; border-radius: 14px; background: #101f34; }
+.valtrion-page .valtrion-shot img { display: block; width: 100%; min-width: 900px; height: auto; margin: 0; border: 0; border-radius: 0; }
+.valtrion-unity .valtrion-small { margin-top: 18px; }
+
+/* setup */
+.valtrion-page .valtrion-prompt { max-width: 760px; margin-top: 18px; padding: 18px 22px; border-radius: 12px; background: var(--valtrion-ink); color: var(--valtrion-bg); font-size: 18px; line-height: 1.6; overflow-wrap: anywhere; user-select: all; }
+.valtrion-page .valtrion-hand { margin: 16px 0 20px; font-size: 15px; color: var(--valtrion-muted); }
+.valtrion-page .valtrion-setup h3 { margin-top: 44px; font: 600 20px/1.2 "valtrion-display", sans-serif; }
+.valtrion-limits { max-width: 760px; margin-top: 8px !important; }
+.valtrion-page .valtrion-limits li { padding: 12px 0; border-bottom: 1px solid var(--valtrion-line); font-size: 15px; color: var(--valtrion-muted); }
+.valtrion-facts { display: flex; flex-wrap: wrap; gap: 14px 40px; margin-top: 28px !important; font-size: 14px; }
+.valtrion-facts dt { color: var(--valtrion-muted); }
+.valtrion-facts dd { font-weight: 600; }
+.valtrion-page .valtrion-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; font-size: 13px; color: var(--valtrion-muted); }
+.valtrion-tags span { padding: 3px 11px; border: 1px solid var(--valtrion-line); border-radius: 99px; }
+
+@keyframes valtrion-run { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes valtrion-appear { from { opacity: 0; } to { opacity: 1; } }
+
+@media (max-width: 1000px) {
+  .valtrion-page .valtrion-way { grid-template-columns: minmax(0, 1fr) 160px; }
+  .valtrion-way > div { grid-column: 1 / -1; }
+  .valtrion-shape { width: 160px; }
+  .valtrion-files > div, .valtrion-asks > div { grid-template-columns: minmax(0, 1fr); }
 }
-.valtrion-page .valtrion-hero h1 {
-  margin: var(--space-2, 1rem) 0 0;
-  font-size: clamp(var(--font-4xl, 3rem), 16cqi, 8rem);
-  line-height: 0.9;
-  letter-spacing: var(--tracking-tight, -0.04em);
+
+@media (max-width: 700px) {
+  .valtrion-page { font-size: 16px; }
+  .valtrion-hero { padding: 28px 0 36px; }
+  .valtrion-page .valtrion-name { margin-bottom: 16px; font-size: 20px; }
+  .valtrion-page .valtrion-sub { font-size: 16px; }
+  .valtrion-trace { display: none; }
+  .valtrion-fall { display: block; margin: 28px 24px 0; font: 14px/1 "valtrion-mono", ui-monospace, monospace; }
+  .valtrion-page .valtrion-row { position: relative; padding: 0 0 18px 30px; border-left: 3px solid var(--valtrion-blue); white-space: pre; animation: valtrion-appear .2s ease-out backwards; }
+  .valtrion-row::before { content: ""; position: absolute; left: -7px; top: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--valtrion-blue); }
+  .valtrion-fall .valtrion-row:nth-child(2) { animation-delay: .4s; }
+  .valtrion-fall .valtrion-row:nth-child(3) { animation-delay: .8s; }
+  .valtrion-fall .valtrion-row:nth-child(4) { animation-delay: 1.2s; }
+  .valtrion-gap { padding-left: 30px; border-left: 3px solid var(--valtrion-amber); color: var(--valtrion-amber); font-weight: 700; }
+  .valtrion-page .valtrion-gap p { padding: 9px 0; animation: valtrion-appear .3s ease-out backwards; }
+  .valtrion-gap p:nth-child(1) { font-size: 13px; animation-delay: 1.8s !important; }
+  .valtrion-gap p:nth-child(2) { font-size: 16px; animation-delay: 2.3s !important; }
+  .valtrion-gap p:nth-child(3) { font-size: 19px; animation-delay: 2.8s !important; }
+  .valtrion-gap p:nth-child(4) { font-size: 22px; animation-delay: 3.3s !important; }
+  .valtrion-end { display: flex; align-items: center; gap: 16px; margin-left: -23px; animation: valtrion-appear .3s 3.9s ease-out backwards; }
+  .valtrion-end .valtrion-trident { flex: none; width: 60px; height: 60px; }
+  .valtrion-page .valtrion-vword { font: 800 52px/1 "valtrion-display", sans-serif; color: var(--valtrion-red); }
+  .valtrion-page .valtrion-vreason { margin-top: 4px; font-size: 12px; line-height: 1.5; color: var(--valtrion-muted); }
+  .valtrion-page .valtrion-caption { margin-top: 22px; }
+  .valtrion-section { padding: 44px 0 4px 22px; }
+  .valtrion-page h2::before { left: -30px; width: 13px; height: 13px; }
+  .valtrion-page .valtrion-way h3 { font-size: 24px; }
+  .valtrion-page .valtrion-needs_permission h3 { font-size: 20px; }
+  .valtrion-page .valtrion-way { grid-template-columns: minmax(0, 1fr) 116px; gap: 8px 12px; }
+  .valtrion-shape { width: 116px; }
+  .valtrion-files > div { padding: 16px; }
+  .valtrion-page .valtrion-prompt { padding: 14px 16px; font-size: 15px; }
 }
-.valtrion-page .valtrion-tagline {
-  margin: var(--space-3, 1.5rem) 0 0;
-  font-size: clamp(var(--font-2xl, 1.5rem), 5cqi, var(--font-3xl, 2rem));
-  letter-spacing: var(--tracking-tight, -0.04em);
-}
-.valtrion-page .valtrion-lede {
-  max-width: 700px;
-  line-height: var(--leading-relaxed, 1.75);
-}
-.valtrion-page .valtrion-hero :where(.valtrion-kicker, .valtrion-lede),
-.valtrion-page .valtrion-facts dt {
-  color: color-mix(in srgb, var(--valtrion-ink) 76%, transparent);
-}
-.valtrion-page .valtrion-command {
-  display: inline-block;
-  max-width: 100%;
-  margin: var(--space-2, 1rem) 0 0;
-  padding: var(--space-15, 0.75rem) var(--space-2, 1rem);
-  border: var(--border-width, 1px) solid rgba(0, 224, 198, 0.4);
-  border-radius: var(--radius-sm, 12px);
-  color: var(--valtrion-ink);
-  background: var(--valtrion-navy-deep);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: var(--font-sm, 0.875rem);
-  overflow-wrap: anywhere;
-}
-.valtrion-page .valtrion-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-15, 0.75rem);
-}
-.valtrion-page .valtrion-hero .valtrion-links {
-  margin-top: var(--space-3, 1.5rem);
-}
-.valtrion-page .valtrion-button {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--size-tap-target, 44px);
-  padding: var(--space-15, 0.75rem) var(--space-2, 1rem);
-  border: var(--border-width, 1px) solid var(--valtrion-teal);
-  border-radius: var(--radius-sm, 12px);
-  color: var(--valtrion-navy-deep);
-  background: var(--valtrion-teal);
-  font-weight: 700;
-  text-decoration: none;
-}
-.valtrion-page .valtrion-button-quiet {
-  color: var(--valtrion-ink);
-  background: transparent;
-}
-.valtrion-page .valtrion-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
-  gap: var(--space-2, 1rem);
-  margin: var(--space-4, 2rem) 0 0;
-}
-.valtrion-page .valtrion-facts div {
-  padding-top: var(--space-2, 1rem);
-  border-top: var(--border-width, 1px) solid color-mix(in srgb, var(--valtrion-ink) 24%, transparent);
-}
-.valtrion-page .valtrion-facts dt {
-  font-size: var(--font-xs, 0.75rem);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-wide, 0.08em);
-}
-.valtrion-page .valtrion-facts dd {
-  margin: var(--space-1, 0.5rem) 0 0;
-  font-size: var(--font-sm, 0.875rem);
-}
-.valtrion-page .valtrion-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1, 0.5rem);
-  margin-top: var(--space-3, 1.5rem);
-}
-.valtrion-page .valtrion-tags span {
-  padding: var(--space-05, 0.25rem) var(--space-1, 0.5rem);
-  border: var(--border-width, 1px) solid color-mix(in srgb, var(--valtrion-ink) 32%, transparent);
-  border-radius: var(--radius-pill, 999px);
-  font-size: var(--font-xs, 0.75rem);
-}
-.valtrion-page .valtrion-symbol {
-  justify-self: center;
-  width: min(100%, 320px);
-  margin: 0;
-  overflow: hidden;
-  border-radius: var(--space-6, 3rem);
-  background: white;
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35);
-}
-.valtrion-page .valtrion-symbol img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.valtrion-page .valtrion-section {
-  padding: clamp(var(--space-8, 4rem), 7vw, var(--space-12, 6rem)) clamp(0px, 4vw, var(--space-8, 4rem));
-  border-bottom: var(--border-width, 1px) solid var(--border, #dddddd);
-}
-.valtrion-page .valtrion-heading {
-  max-width: 850px;
-  margin-bottom: var(--space-4, 2rem);
-}
-.valtrion-page :where(.valtrion-section, .valtrion-cta) h2 {
-  margin: var(--space-1, 0.5rem) 0 0;
-  font-size: clamp(var(--font-3xl, 2rem), 5vw, 4.8rem);
-  line-height: 0.95;
-  letter-spacing: var(--tracking-tight, -0.04em);
-}
-.valtrion-page .valtrion-steps,
-.valtrion-page .valtrion-results {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2, 1rem);
-}
-.valtrion-page :where(.valtrion-steps, .valtrion-results) article {
-  padding: var(--space-3, 1.5rem);
-  border: var(--border-width, 1px) solid var(--border, #dddddd);
-  border-radius: var(--radius-md, 18px);
-  background: var(--background-elevated, #fcfcfc);
-}
-.valtrion-page :where(.valtrion-steps, .valtrion-results) p,
-.valtrion-page .valtrion-body,
-.valtrion-page .valtrion-limits li,
-.valtrion-page .valtrion-asks dd {
-  color: var(--text-secondary, #696969);
-  line-height: var(--leading-relaxed, 1.75);
-}
-.valtrion-page .valtrion-steps .valtrion-number {
-  margin: 0;
-  color: var(--valtrion-blue);
-  font-size: var(--font-3xl, 2rem);
-  font-weight: 750;
-  line-height: 1;
-}
-.valtrion-page .valtrion-results h3 {
-  margin: 0;
-  padding-top: var(--space-15, 0.75rem);
-  border-top: var(--space-05, 0.25rem) solid var(--valtrion-blue);
-  font-size: var(--font-2xl, 1.5rem);
-  letter-spacing: var(--tracking-wide, 0.08em);
-  overflow-wrap: anywhere;
-}
-.valtrion-page .valtrion-results .valtrion-needs_permission h3 {
-  font-size: var(--font-lg, 1.125rem);
-}
-.valtrion-page .valtrion-results .valtrion-pass h3 {
-  border-top-color: #13a878;
-}
-.valtrion-page .valtrion-results .valtrion-fail h3 {
-  border-top-color: #e0484d;
-}
-.valtrion-page .valtrion-results :where(.valtrion-timeout, .valtrion-stall, .valtrion-blocked, .valtrion-needs_permission) h3 {
-  border-top-color: #e8a22c;
-}
-:root[data-theme="dark"] .valtrion-page .valtrion-steps .valtrion-number {
-  color: var(--valtrion-sky);
-}
-.valtrion-page .valtrion-body {
-  max-width: 720px;
-  margin: 0 0 var(--space-4, 2rem);
-  font-size: var(--font-lg, 1.125rem);
-}
-.valtrion-page .valtrion-shot {
-  margin: 0;
-  overflow: hidden;
-  border: var(--border-width, 1px) solid var(--border, #dddddd);
-  border-radius: var(--radius-md, 18px);
-  background: var(--valtrion-navy);
-  box-shadow: var(--shadow-lg, 0 30px 90px rgba(0, 0, 0, 0.1));
-}
-.valtrion-page .valtrion-shot a {
-  display: block;
-}
-/* The frame clips what lies outside it, so the focus ring is drawn inside. */
-.valtrion-page .valtrion-shot a:focus-visible {
-  border-radius: var(--radius-md, 18px);
-  outline: 3px solid var(--valtrion-sky);
-  outline-offset: -3px;
-}
-.valtrion-page .valtrion-shot img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.valtrion-page .valtrion-prompt {
-  display: block;
-  margin: 0 0 var(--space-4, 2rem);
-}
-.valtrion-page .valtrion-asks {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2, 1rem);
-  margin: 0;
-}
-.valtrion-page .valtrion-asks div {
-  padding-top: var(--space-2, 1rem);
-  border-top: var(--border-width, 1px) solid var(--border, #dddddd);
-}
-.valtrion-page .valtrion-asks dt {
-  font-size: var(--font-lg, 1.125rem);
-  font-weight: 700;
-}
-.valtrion-page .valtrion-asks dd {
-  margin: var(--space-05, 0.25rem) 0 0;
-}
-.valtrion-page .valtrion-limits {
-  max-width: 850px;
-  margin: 0;
-  padding-left: var(--space-3, 1.5rem);
-}
-.valtrion-page .valtrion-limits li + li {
-  margin-top: var(--space-15, 0.75rem);
-}
-.valtrion-page .valtrion-cta {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-4, 2rem);
-  margin-top: var(--space-4, 2rem);
-  padding: clamp(var(--space-4, 2rem), 6vw, var(--space-8, 4rem));
-  border-radius: var(--radius-lg, 28px);
-  color: var(--valtrion-ink);
-  background:
-    radial-gradient(circle at 88% 25%, rgba(0, 224, 198, 0.22), transparent 38%),
-    var(--valtrion-navy);
-}
-.valtrion-page .valtrion-cta .valtrion-label {
-  color: rgba(255, 255, 255, 0.8);
-}
-@media (max-width: 980px) {
-  .valtrion-page .valtrion-hero {
-    grid-template-columns: 1fr;
-  }
-  .valtrion-page .valtrion-symbol {
-    order: -1;
-    justify-self: start;
-    width: 144px;
-    border-radius: var(--space-4, 2rem);
-  }
-  .valtrion-page .valtrion-steps {
-    grid-template-columns: 1fr;
-  }
-  .valtrion-page .valtrion-results {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 640px) {
-  .valtrion-page {
-    margin-top: var(--space-2, 1rem);
-  }
-  .valtrion-page .valtrion-hero {
-    padding: var(--space-4, 2rem) var(--space-3, 1.5rem);
-    border-radius: var(--radius-md, 18px);
-  }
-  .valtrion-page .valtrion-facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .valtrion-page .valtrion-asks {
-    grid-template-columns: 1fr;
-  }
-  .valtrion-page .valtrion-results {
-    grid-template-columns: 1fr;
-  }
+
+@media (prefers-reduced-motion: reduce) {
+  .valtrion-trace, .valtrion-stamp, .valtrion-end, .valtrion-page .valtrion-row, .valtrion-page .valtrion-gap p { animation: none; }
 }

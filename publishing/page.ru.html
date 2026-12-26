@@ -1,125 +1,179 @@
 <!-- Built by build_page.py; do not edit by hand. -->
 <div class="valtrion-page">
   <section class="valtrion-hero">
-    <div class="valtrion-hero-copy">
-      <p class="valtrion-kicker">Кроссплатформенная проверка на устройствах</p>
-      <h1>Valtrion</h1>
-      <p class="valtrion-tagline">Собрать. Запустить. Доказать результат.</p>
-      <p class="valtrion-lede">Valtrion запускает тест или проверку приложения как контролируемую задачу: с лимитом времени, обнаружением зависаний, понятным результатом и сохранёнными журналами. Если проверка зависла, упала на полпути или шла на другой машине, Valtrion сохраняет статус, события и вывод консоли, и видно, что именно выполнялось.</p>
-      <p class="valtrion-command">pipx install valtrion</p>
-      <div class="valtrion-links">
-        <a class="valtrion-button" href="https://github.com/GORYNED/Valtrion">Открыть на GitHub</a>
-        <a class="valtrion-button valtrion-button-quiet" href="https://github.com/GORYNED/Valtrion/blob/main/docs/quick-start.md">Быстрый старт</a>
+    <div class="valtrion-wrap valtrion-top">
+      <div>
+        <p class="valtrion-name"><svg class="valtrion-trident" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg"><g><path d="M76 54L40 90L48 98C49.3333 99.3333 50 102 50 106V139C50 169 66 181 85 194C101 205 105 222 106 226L128 242C121 208 106 186 92 172C80 160 76 150 76 133V54Z" fill="url(#valtrion-name-0)"/><path d="M180 54L216 90L208 98C206.667 99.3333 206 102 206 106V139C206 169 190 181 171 194C155 205 151 222 150 226L128 242C135 208 150 186 164 172C176 160 180 150 180 133V54Z" fill="url(#valtrion-name-1)"/><path opacity="0.3" d="M50 139C50 169 66 181 85 194C101 205 105 222 106 226L128 242C119 213 104 199 86 188C67 175 54 159 50 139Z" fill="#002C66"/><path opacity="0.3" d="M206 139C206 169 190 181 171 194C155 205 151 222 150 226L128 242C137 213 152 199 170 188C189 175 202 159 206 139Z" fill="#003B62"/><path d="M128 18L152 42L147 47V139C147 151 137 158 134 171C131 185 131 210 128 226C125 210 125 185 122 171C119 158 109 151 109 139V47L104 42L128 18Z" fill="url(#valtrion-name-2)"/><path d="M128 18L152 42L147 47V139C147 151 137 158 134 171C131 185 131 210 128 226V18Z" fill="url(#valtrion-name-3)"/></g><defs><linearGradient id="valtrion-name-0" x1="40" y1="54" x2="147.707" y2="180.04" gradientUnits="userSpaceOnUse"><stop stop-color="#00C4FF"/><stop offset="0.42" stop-color="#0087FF"/><stop offset="1" stop-color="#145995"/></linearGradient><linearGradient id="valtrion-name-1" x1="189.6" y1="54" x2="81.8933" y2="180.04" gradientUnits="userSpaceOnUse"><stop stop-color="#00E2CA"/><stop offset="0.5" stop-color="#00BEB5"/><stop offset="1" stop-color="#126C84"/></linearGradient><linearGradient id="valtrion-name-2" x1="104" y1="18" x2="208.439" y2="78.2531" gradientUnits="userSpaceOnUse"><stop stop-color="#00C4FF"/><stop offset="0.42" stop-color="#0087FF"/><stop offset="1" stop-color="#145995"/></linearGradient><linearGradient id="valtrion-name-3" x1="128" y1="18" x2="221.635" y2="72.02" gradientUnits="userSpaceOnUse"><stop stop-color="#008DFF"/><stop offset="1" stop-color="#123E6B"/></linearGradient></defs></svg><span>Valtrion</span></p>
+        <h1><span>Упавшую проверку видно.</span> <span>Зависшую нет.</span></h1>
+        <p class="valtrion-sub">Valtrion следит за запуском и останавливает тот, что замолчал.</p>
       </div>
+      <div class="valtrion-links">
+        <a class="valtrion-button valtrion-solid" href="#valtrion-setup">Подключить через агента</a>
+        <a class="valtrion-button" href="https://github.com/GORYNED/Valtrion">GitHub</a>
+      </div>
+    </div>
+    <svg class="valtrion-trace" viewBox="0 0 1440 330" role="img">
+      <desc>Запуск на линии времени: четыре строки вывода с разницей в секунду, потом восемь секунд тишины, после чего Valtrion останавливает его с результатом STALL.</desc>
+      <path class="valtrion-live" d="M30 190 L80 190 L90 122 L99 224 L108 190 L188 190 L198 122 L207 224 L216 190 L296 190 L306 122 L315 224 L324 190 L404 190 L414 122 L423 224 L432 190"/>
+      <path class="valtrion-flat" d="M432 190 L1340 190"/>
+      <line class="valtrion-lead" x1="90" y1="32" x2="90" y2="118"/>
+      <text class="valtrion-log" x="84" y="24">ok  load catalog</text>
+      <line class="valtrion-lead" x1="198" y1="61" x2="198" y2="118"/>
+      <text class="valtrion-log" x="192" y="53">ok  check prices</text>
+      <line class="valtrion-lead" x1="306" y1="90" x2="306" y2="118"/>
+      <text class="valtrion-log" x="300" y="82">ok  check images</text>
+      <line class="valtrion-lead" x1="414" y1="119" x2="414" y2="118"/>
+      <text class="valtrion-log" x="408" y="111">... check links</text>
+      <line class="valtrion-tick" x1="522" y1="182" x2="522" y2="198"/>
+      <text class="valtrion-second" x="522" y="232" text-anchor="middle" font-size="14" opacity="0.43">1 с</text>
+      <line class="valtrion-tick" x1="630" y1="182" x2="630" y2="198"/>
+      <text class="valtrion-second" x="630" y="232" text-anchor="middle" font-size="17" opacity="0.51">2 с</text>
+      <line class="valtrion-tick" x1="738" y1="182" x2="738" y2="198"/>
+      <text class="valtrion-second" x="738" y="232" text-anchor="middle" font-size="19" opacity="0.59">3 с</text>
+      <line class="valtrion-tick" x1="846" y1="182" x2="846" y2="198"/>
+      <text class="valtrion-second" x="846" y="232" text-anchor="middle" font-size="22" opacity="0.67">4 с</text>
+      <line class="valtrion-tick" x1="954" y1="182" x2="954" y2="198"/>
+      <text class="valtrion-second" x="954" y="232" text-anchor="middle" font-size="24" opacity="0.75">5 с</text>
+      <line class="valtrion-tick" x1="1062" y1="182" x2="1062" y2="198"/>
+      <text class="valtrion-second" x="1062" y="232" text-anchor="middle" font-size="26" opacity="0.83">6 с</text>
+      <line class="valtrion-tick" x1="1170" y1="182" x2="1170" y2="198"/>
+      <text class="valtrion-second" x="1170" y="232" text-anchor="middle" font-size="29" opacity="0.91">7 с</text>
+      <line class="valtrion-tick" x1="1278" y1="182" x2="1278" y2="198"/>
+      <text class="valtrion-second" x="1278" y="232" text-anchor="middle" font-size="31" opacity="0.99">8 с</text>
+      <text class="valtrion-quiet" x="846.0" y="160" text-anchor="middle">тишина</text>
+      <g class="valtrion-stamp">
+        <g transform="translate(1326 142) scale(.36)"><g><path d="M76 54L40 90L48 98C49.3333 99.3333 50 102 50 106V139C50 169 66 181 85 194C101 205 105 222 106 226L128 242C121 208 106 186 92 172C80 160 76 150 76 133V54Z" fill="url(#valtrion-wide-0)"/><path d="M180 54L216 90L208 98C206.667 99.3333 206 102 206 106V139C206 169 190 181 171 194C155 205 151 222 150 226L128 242C135 208 150 186 164 172C176 160 180 150 180 133V54Z" fill="url(#valtrion-wide-1)"/><path opacity="0.3" d="M50 139C50 169 66 181 85 194C101 205 105 222 106 226L128 242C119 213 104 199 86 188C67 175 54 159 50 139Z" fill="#002C66"/><path opacity="0.3" d="M206 139C206 169 190 181 171 194C155 205 151 222 150 226L128 242C137 213 152 199 170 188C189 175 202 159 206 139Z" fill="#003B62"/><path d="M128 18L152 42L147 47V139C147 151 137 158 134 171C131 185 131 210 128 226C125 210 125 185 122 171C119 158 109 151 109 139V47L104 42L128 18Z" fill="url(#valtrion-wide-2)"/><path d="M128 18L152 42L147 47V139C147 151 137 158 134 171C131 185 131 210 128 226V18Z" fill="url(#valtrion-wide-3)"/></g><defs><linearGradient id="valtrion-wide-0" x1="40" y1="54" x2="147.707" y2="180.04" gradientUnits="userSpaceOnUse"><stop stop-color="#00C4FF"/><stop offset="0.42" stop-color="#0087FF"/><stop offset="1" stop-color="#145995"/></linearGradient><linearGradient id="valtrion-wide-1" x1="189.6" y1="54" x2="81.8933" y2="180.04" gradientUnits="userSpaceOnUse"><stop stop-color="#00E2CA"/><stop offset="0.5" stop-color="#00BEB5"/><stop offset="1" stop-color="#126C84"/></linearGradient><linearGradient id="valtrion-wide-2" x1="104" y1="18" x2="208.439" y2="78.2531" gradientUnits="userSpaceOnUse"><stop stop-color="#00C4FF"/><stop offset="0.42" stop-color="#0087FF"/><stop offset="1" stop-color="#145995"/></linearGradient><linearGradient id="valtrion-wide-3" x1="128" y1="18" x2="221.635" y2="72.02" gradientUnits="userSpaceOnUse"><stop stop-color="#008DFF"/><stop offset="1" stop-color="#123E6B"/></linearGradient></defs></g>
+        <text class="valtrion-verdict" x="1420" y="314" text-anchor="end">STALL</text>
+        <text class="valtrion-reason" x="1140" y="300" text-anchor="end">no progress for 8.0 s (stall window 8 s)</text>
+      </g>
+    </svg>
+    <div class="valtrion-fall">
+      <p class="valtrion-row">ok  load catalog</p>
+      <p class="valtrion-row">ok  check prices</p>
+      <p class="valtrion-row">ok  check images</p>
+      <p class="valtrion-row">... check links</p>
+      <div class="valtrion-gap">
+        <p>2 с</p>
+        <p>4 с</p>
+        <p>6 с</p>
+        <p>8 с тишины</p>
+      </div>
+      <div class="valtrion-end"><svg class="valtrion-trident" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg"><g><path d="M76 54L40 90L48 98C49.3333 99.3333 50 102 50 106V139C50 169 66 181 85 194C101 205 105 222 106 226L128 242C121 208 106 186 92 172C80 160 76 150 76 133V54Z" fill="url(#valtrion-tall-0)"/><path d="M180 54L216 90L208 98C206.667 99.3333 206 102 206 106V139C206 169 190 181 171 194C155 205 151 222 150 226L128 242C135 208 150 186 164 172C176 160 180 150 180 133V54Z" fill="url(#valtrion-tall-1)"/><path opacity="0.3" d="M50 139C50 169 66 181 85 194C101 205 105 222 106 226L128 242C119 213 104 199 86 188C67 175 54 159 50 139Z" fill="#002C66"/><path opacity="0.3" d="M206 139C206 169 190 181 171 194C155 205 151 222 150 226L128 242C137 213 152 199 170 188C189 175 202 159 206 139Z" fill="#003B62"/><path d="M128 18L152 42L147 47V139C147 151 137 158 134 171C131 185 131 210 128 226C125 210 125 185 122 171C119 158 109 151 109 139V47L104 42L128 18Z" fill="url(#valtrion-tall-2)"/><path d="M128 18L152 42L147 47V139C147 151 137 158 134 171C131 185 131 210 128 226V18Z" fill="url(#valtrion-tall-3)"/></g><defs><linearGradient id="valtrion-tall-0" x1="40" y1="54" x2="147.707" y2="180.04" gradientUnits="userSpaceOnUse"><stop stop-color="#00C4FF"/><stop offset="0.42" stop-color="#0087FF"/><stop offset="1" stop-color="#145995"/></linearGradient><linearGradient id="valtrion-tall-1" x1="189.6" y1="54" x2="81.8933" y2="180.04" gradientUnits="userSpaceOnUse"><stop stop-color="#00E2CA"/><stop offset="0.5" stop-color="#00BEB5"/><stop offset="1" stop-color="#126C84"/></linearGradient><linearGradient id="valtrion-tall-2" x1="104" y1="18" x2="208.439" y2="78.2531" gradientUnits="userSpaceOnUse"><stop stop-color="#00C4FF"/><stop offset="0.42" stop-color="#0087FF"/><stop offset="1" stop-color="#145995"/></linearGradient><linearGradient id="valtrion-tall-3" x1="128" y1="18" x2="221.635" y2="72.02" gradientUnits="userSpaceOnUse"><stop stop-color="#008DFF"/><stop offset="1" stop-color="#123E6B"/></linearGradient></defs></svg><div><p class="valtrion-vword">STALL</p><p class="valtrion-vreason">no progress for 8.0 s (stall window 8 s)</p></div></div>
+    </div>
+    <div class="valtrion-wrap"><p class="valtrion-caption">Настоящий запуск с пределом тишины 8 секунд: команда напечатала четыре строки и замолчала. Valtrion остановил её и сохранил журнал.</p></div>
+  </section>
+  <div class="valtrion-wrap valtrion-flow">
+    <section class="valtrion-section valtrion-endings">
+      <h2>Шесть концовок. Успех только одна.</h2>
+      <p class="valtrion-body">Valtrion запускает тест или проверку приложения как контролируемую задачу: с лимитом времени, обнаружением зависаний, понятным результатом и сохранёнными журналами. Если проверка зависла, упала на полпути или шла на другой машине, Valtrion сохраняет статус, события и вывод консоли, и видно, что именно выполнялось.</p>
+      <ul class="valtrion-ways">
+        <li class="valtrion-way valtrion-pass">
+          <h3>PASS</h3>
+          <svg class="valtrion-shape" viewBox="0 0 240 60" focusable="false"><path class="valtrion-live" d="M0 30 L20 30 L30 10 L39 40 L48 30 L72 30 L82 10 L91 40 L100 30 L124 30 L134 10 L143 40 L152 30 L214 30"/><circle class="valtrion-dot" cx="220" cy="30" r="7"/></svg>
+          <div>
+            <p>Команда завершилась без ошибки. Это доказывает не больше, чем проверяет сама команда.</p>
+            <p class="valtrion-output" lang="en"><code>GDV-RESULT PASS</code></p>
+          </div>
+        </li>
+        <li class="valtrion-way valtrion-fail">
+          <h3>FAIL</h3>
+          <svg class="valtrion-shape" viewBox="0 0 240 60" focusable="false"><path class="valtrion-live" d="M0 30 L20 30 L30 10 L39 40 L48 30 L72 30 L82 10 L91 40 L100 30 L124 30 L134 10 L143 40 L152 30 L170 30"/><path class="valtrion-bad" d="M170 30 L188 6 L204 54"/></svg>
+          <div>
+            <p>Проверка отработала и нашла проблему. Какую, видно в журнале.</p>
+            <p class="valtrion-output" lang="en"><code>GDV-RESULT FAIL … reason=exit code 1</code></p>
+          </div>
+        </li>
+        <li class="valtrion-way valtrion-timeout">
+          <h3>TIMEOUT</h3>
+          <svg class="valtrion-shape" viewBox="0 0 240 60" focusable="false"><path class="valtrion-live" d="M0 30 L20 30 L30 10 L39 40 L48 30 L60 30 L70 10 L79 40 L88 30 L100 30 L110 10 L119 40 L128 30 L140 30 L150 10 L159 40 L168 30 L180 30 L190 10 L199 40 L208 30 L218 30"/><path class="valtrion-bad" d="M222 4 L222 56"/></svg>
+          <div>
+            <p>Работа не уложилась в отведённое время и была остановлена.</p>
+            <p class="valtrion-output" lang="en"><code>GDV-RESULT TIMEOUT … reason=no result within the 6 s timeout</code></p>
+          </div>
+        </li>
+        <li class="valtrion-way valtrion-stall">
+          <h3>STALL</h3>
+          <svg class="valtrion-shape" viewBox="0 0 240 60" focusable="false"><path class="valtrion-live" d="M0 30 L20 30 L30 10 L39 40 L48 30 L72 30 L82 10 L91 40 L100 30 L124 30 L134 10 L143 40 L152 30 L152 30"/><path class="valtrion-flat" d="M152 30 L218 30"/><path class="valtrion-bad" d="M224 14 L224 46"/></svg>
+          <div>
+            <p>Слишком долго ничего не происходило, и Valtrion остановил запуск.</p>
+            <p class="valtrion-output" lang="en"><code>GDV-RESULT STALL … reason=no progress for 8.0 s (stall window 8 s)</code></p>
+          </div>
+        </li>
+        <li class="valtrion-way valtrion-blocked">
+          <h3>BLOCKED</h3>
+          <svg class="valtrion-shape" viewBox="0 0 240 60" focusable="false"><path class="valtrion-live" d="M0 30 L34 30"/><path class="valtrion-wait" d="M46 18 L70 42 M70 18 L46 42"/><path class="valtrion-ghost" d="M86 30 L236 30"/></svg>
+          <div>
+            <p>Чего-то не хватило или задачу отменили. Ничего не доказано.</p>
+            <p class="valtrion-output" lang="en"><code>BLOCKED: --cwd … is not a folder on this host</code></p>
+          </div>
+        </li>
+        <li class="valtrion-way valtrion-needs_permission">
+          <h3>NEEDS_<wbr>PERMISSION</h3>
+          <svg class="valtrion-shape" viewBox="0 0 240 60" focusable="false"><path class="valtrion-live" d="M0 30 L20 30 L30 10 L39 40 L48 30 L72 30 L82 10 L91 40 L100 30 L124 30 L134 10 L143 40 L152 30 L156 30"/><path class="valtrion-wait" d="M164 10 L164 50 M176 10 L176 50"/><path class="valtrion-ghost" d="M188 30 L236 30"/></svg>
+          <div>
+            <p>Сначала вы должны что-то разрешить. В сообщении сказано что.</p>
+          </div>
+        </li>
+      </ul>
+      <p class="valtrion-note">Прогон Unity, который кто-то остановил, заканчивается словом CANCELLED.</p>
+    </section>
+    <section class="valtrion-section valtrion-evidence">
+      <h2>Что остаётся после запуска</h2>
+      <p class="valtrion-body">Не простыня в терминале, а файлы в папке задачи. Это файлы запуска сверху, сокращённые.</p>
+      <dl class="valtrion-files">
+        <div>
+          <dt><code>console.log</code><span>Всё, что напечатала команда.</span></dt>
+          <dd lang="en"><code>ok  load catalog<br>ok  check prices<br>ok  check images<br>... check links</code></dd>
+        </div>
+        <div>
+          <dt><code>events.jsonl</code><span>Что и когда происходило.</span></dt>
+          <dd lang="en"><code>"type":"job.started" …<br>"type":"stall.detected",<br>  "message":"no progress for 8.0 s (stall window 8 s)" …<br>"type":"job.finished","status":"STALL" …</code></dd>
+        </div>
+        <div>
+          <dt><code>job.json</code><span>Чем кончилось и почему.</span></dt>
+          <dd lang="en"><code>"status": "STALL",<br>"reason": "no progress for 8.0 s (stall window 8 s)",<br>"command": ["python3", "check.py"],<br>"watchdog": {"stallSec": 8, "timeoutSec": 60, …}</code></dd>
+        </div>
+      </dl>
+    </section>
+    <section class="valtrion-section valtrion-agent">
+      <h2>Терминал не нужен. Спросите словами.</h2>
+      <dl class="valtrion-asks">
+        <div><dt>Запусти тесты.</dt><dd>Запускает их как задачу под присмотром и сообщает результат.</dd></div>
+        <div><dt>Не зависло?</dt><dd>Смотрит, что идёт, и отвечает сразу: что выполняется и как долго.</dd></div>
+        <div><dt>Почему упало?</dt><dd>Читает сохранённый журнал и объясняет причину.</dd></div>
+        <div><dt>Останови.</dt><dd>Останавливает эту задачу и всё, что она запустила. Про запуск другой сессии сначала спросит.</dd></div>
+      </dl>
+    </section>
+    <section class="valtrion-section valtrion-unity">
+      <h2>На Unity видно, на каком тесте всё встало</h2>
+      <p class="valtrion-body">Пакет для Unity сообщает, какой тест шёл, когда запуск остановился. Панель показывает запуски, устройства, память и очередь. Она только показывает и ничего не меняет.</p>
+      <p class="valtrion-found" lang="en"><code>STALL: no progress for 180.1 s (stall window 180 s); the test that ran: CountdownTests.FinishesAfterTheGivenTime (0 of 2 done)</code></p>
+      <figure class="valtrion-shot" tabindex="0">
+        <img src="assets/page/runs.webp" alt="Последние запуски Unity в панели Valtrion: идущий, упавший, отменённый, пройденные и один зависший с именем теста, который шёл." width="1640" height="471" loading="lazy" decoding="async">
+      </figure>
+      <p class="valtrion-body valtrion-small">Пайплайны собирают, ставят и запускают приложение на Android, iOS, Windows, macOS и в редакторе. Точки входа для сборки и тестов даёт ваш проект.</p>
+    </section>
+    <section class="valtrion-section valtrion-setup" id="valtrion-setup">
+      <h2>Подключается одной фразой</h2>
+      <p class="valtrion-body">Откройте проект в агенте для программирования, который умеет запускать команды, и вставьте этот текст. Агент установит Valtrion, один раз запустит вашу проверку и оставит заметку для следующих сессий.</p>
+      <p class="valtrion-prompt" lang="en"><code>Set up Valtrion in this project. Follow https://raw.githubusercontent.com/GORYNED/Valtrion/main/docs/ai-agent-setup.md</code></p>
+      <p class="valtrion-hand">Или вручную: <code>pipx install valtrion</code></p>
+      <div class="valtrion-links">
+        <a class="valtrion-button valtrion-solid" href="https://github.com/GORYNED/Valtrion">GitHub</a>
+        <a class="valtrion-button" href="https://github.com/GORYNED/Valtrion/blob/main/docs/quick-start.md">Быстрый старт</a>
+      </div>
+      <h3>Стоит знать заранее</h3>
+      <ul class="valtrion-limits">
+        <li>Стабильная программа под лицензией MIT начиная с версии 1.0.0. Консольный инструмент опубликован в PyPI, требует Python 3.10 или новее и не имеет других зависимостей.</li>
+        <li>Интеграция с приложениями есть только для Unity, нужна версия 6000.6 или новее. Для других движков доступны задачи из команд.</li>
+        <li>Проверки выполняют доверенный код с вашими правами. Прочитайте модель доверия, прежде чем брать незнакомый проект или удалённый хост.</li>
+      </ul>
       <dl class="valtrion-facts">
         <div><dt>Дата релиза</dt><dd>ноябрь 2026</dd></div>
         <div><dt>Последнее обновление</dt><dd>25 декабря 2026</dd></div>
         <div><dt>Статус</dt><dd>Активный</dd></div>
       </dl>
-      <div class="valtrion-tags">
-        <span>Python</span>
-        <span>CLI</span>
-        <span>Unity</span>
-        <span>Инструменты разработчика</span>
-      </div>
-    </div>
-    <figure class="valtrion-symbol"><img src="assets/page/symbol.webp" alt="" width="512" height="512" decoding="async"></figure>
-  </section>
-  <section class="valtrion-section">
-    <div class="valtrion-heading">
-      <p class="valtrion-label">Как это работает</p>
-      <h2>Одна команда на входе, один результат на выходе</h2>
-    </div>
-    <div class="valtrion-steps">
-      <article>
-        <p class="valtrion-number" aria-hidden="true">1</p>
-        <p>Вы передаёте Valtrion команду: свои тесты, проверку данных или план для Unity.</p>
-      </article>
-      <article>
-        <p class="valtrion-number" aria-hidden="true">2</p>
-        <p>Он запускает команду на этой машине или на настроенном SSH-хосте с заданными вами ограничениями.</p>
-      </article>
-      <article>
-        <p class="valtrion-number" aria-hidden="true">3</p>
-        <p>Задача завершается одним результатом, например PASS, FAIL, TIMEOUT или STALL, если слишком долго не было прогресса, и записываются job.json, events.jsonl и console.log.</p>
-      </article>
-    </div>
-  </section>
-  <section class="valtrion-section">
-    <div class="valtrion-heading">
-      <p class="valtrion-label">Результаты</p>
-      <h2>Задача заканчивается понятным ответом</h2>
-    </div>
-    <div class="valtrion-results">
-      <article class="valtrion-pass">
-        <h3>PASS</h3>
-        <p>Проверка прошла. Обычная команда завершилась с кодом 0.</p>
-      </article>
-      <article class="valtrion-fail">
-        <h3>FAIL</h3>
-        <p>Проверка не прошла. Причину показывает сохранённый журнал.</p>
-      </article>
-      <article class="valtrion-timeout">
-        <h3>TIMEOUT</h3>
-        <p>Команда работала дольше отведённого времени и была остановлена.</p>
-      </article>
-      <article class="valtrion-stall">
-        <h3>STALL</h3>
-        <p>Слишком долго не было прогресса, и команда была остановлена.</p>
-      </article>
-      <article class="valtrion-blocked">
-        <h3>BLOCKED</h3>
-        <p>Чего-то не хватило или задачу отменили. Ничего не доказано.</p>
-      </article>
-      <article class="valtrion-needs_permission">
-        <h3>NEEDS_PERMISSION</h3>
-        <p>Сначала нужно что-то разрешить. В сообщении сказано что.</p>
-      </article>
-    </div>
-  </section>
-  <section class="valtrion-section">
-    <div class="valtrion-heading">
-      <p class="valtrion-label">Панель</p>
-      <h2>Видно, что сейчас выполняется</h2>
-    </div>
-    <p class="valtrion-body">Какие запуски Unity и устройства заняты, как далеко прошли тесты, сколько осталось памяти и места на диске и кто ждёт своей очереди. Панель только показывает и ничего не меняет.</p>
-    <figure class="valtrion-shot">
-      <a href="assets/page/dashboard.webp"><img src="assets/page/dashboard.webp" alt="Панель Valtrion во время двух прогонов тестов Unity: оба слота редактора заняты, два Android-устройства свободны." width="1600" height="924" loading="lazy" decoding="async"></a>
-    </figure>
-  </section>
-  <section class="valtrion-section">
-    <div class="valtrion-heading">
-      <p class="valtrion-label">Вместе с ИИ-агентом</p>
-      <h2>Терминал не нужен</h2>
-    </div>
-    <p class="valtrion-body">Откройте проект в агенте для программирования, который умеет запускать команды, и вставьте этот текст. Агент установит Valtrion, один раз запустит вашу проверку и оставит заметку для следующих сессий.</p>
-    <p class="valtrion-command valtrion-prompt" lang="en">Set up Valtrion in this project. Follow https://raw.githubusercontent.com/GORYNED/Valtrion/main/docs/ai-agent-setup.md</p>
-    <dl class="valtrion-asks">
-      <div><dt>Запусти тесты.</dt><dd>Запускает их как контролируемую задачу и сообщает результат.</dd></div>
-      <div><dt>Что сейчас идёт? Не зависло?</dt><dd>Показывает задачи всех проектов и сессий.</dd></div>
-      <div><dt>Почему упало?</dt><dd>Читает сохранённый журнал и объясняет причину.</dd></div>
-      <div><dt>Останови.</dt><dd>Останавливает задачу и всё, что она запустила.</dd></div>
-    </dl>
-  </section>
-  <section class="valtrion-section">
-    <div class="valtrion-heading">
-      <p class="valtrion-label">Статус и ограничения</p>
-      <h2>Стабильная версия, пробелы известны</h2>
-    </div>
-    <ul class="valtrion-limits">
-      <li>Стабильная программа под лицензией MIT начиная с версии 1.0.0. Консольный инструмент опубликован в PyPI, требует Python 3.10 или новее и не имеет других зависимостей.</li>
-      <li>Интеграция с приложениями есть только для Unity, нужна версия 6000.6 или новее. Для других движков доступны задачи из команд.</li>
-      <li>Проверки выполняют доверенный код с вашими правами. Прочитайте модель доверия, прежде чем брать незнакомый проект или удалённый хост.</li>
-    </ul>
-  </section>
-  <section class="valtrion-cta">
-    <div>
-      <p class="valtrion-label">Проект GORYNED с открытым кодом</p>
-      <h2>Valtrion</h2>
-    </div>
-    <div class="valtrion-links">
-      <a class="valtrion-button" href="https://github.com/GORYNED/Valtrion">Открыть на GitHub</a>
-      <a class="valtrion-button valtrion-button-quiet" href="https://github.com/GORYNED/Valtrion/blob/main/docs/quick-start.md">Быстрый старт</a>
-    </div>
-  </section>
+      <p class="valtrion-tags"><span>Python</span> <span>CLI</span> <span>Unity</span> <span>Инструменты разработчика</span></p>
+    </section>
+  </div>
 </div>
