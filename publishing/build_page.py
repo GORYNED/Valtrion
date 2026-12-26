@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Builds page.html and page.ru.html, the Valtrion page that goryned.com puts between its header and footer.
 
-Every value has one owner: project.json (title, facts, tags, links), descriptions/ (the lede and the steps) and
+The page follows one run on a time line: output, silence, the stop, then every way a run can end. It holds no
+script; the motion is CSS.
+
+Every value has one owner: project.json (title, facts, tags, links), descriptions/ (the lede) and
 page.texts.json (what only the page says). Run after changing any of them:
 
     python publishing/build_page.py           writes the pages and any missing image copy (needs Pillow)
@@ -10,16 +13,18 @@ page.texts.json (what only the page says). Run after changing any of them:
 
 import html
 import json
+import re
+import runpy
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 PAGES = {"en": "page.html", "ru": "page.ru.html"}
-# path under publishing/: (source, width of the light copy)
+# path under publishing/: (source, box cut out of it)
 IMAGES = {
-    "assets/page/symbol.webp": ("assets/valtrion-symbol-square-light.png", 512),
-    "assets/page/dashboard.webp": ("../docs/images/dashboard-overview.png", 1600),
+    "assets/page/runs.webp": ("../docs/images/dashboard-full.png", (140, 2255, 1780, 2726)),
 }
+BRAND = ROOT.parent / "core" / "valtrion" / "brandassets.py"
 
 MONTHS = {
     "en": "January February March April May June July August September October November December".split(),
@@ -52,42 +57,116 @@ def date_label(value, lang):
 
 
 def description(lang):
-    """The first paragraph and the list of steps."""
-    blocks = read(f"descriptions/{lang}.md").strip().split("\n\n")
-    steps = next(block for block in blocks if block.startswith("- "))
-    return blocks[0], [line[2:] for line in steps.split("\n")]
+    """The first paragraph of the description."""
+    return read(f"descriptions/{lang}.md").strip().split("\n\n")[0]
 
 
 def image(path):
     """The size of a light copy of an image; the copy is made when it is missing."""
-    source, width = IMAGES[path]
+    source, box = IMAGES[path]
     target = ROOT / path
     if not target.exists() and "--check" in sys.argv:
         raise SystemExit(f"{path} is missing: run python publishing/build_page.py")
     from PIL import Image
 
     if not target.exists():
-        original = Image.open(ROOT / source).convert("RGB")
         target.parent.mkdir(parents=True, exist_ok=True)
-        height = round(original.height * width / original.width)
-        original.resize((width, height), Image.LANCZOS).save(target, "WEBP", quality=86, method=6)
+        Image.open(ROOT / source).convert("RGB").crop(box).save(target, "WEBP", quality=90, method=6)
     with Image.open(target) as copy:
         return copy.size
 
 
-def img(path, alt, extra):
-    """An <img> for a light copy, with its real size and the extra attributes."""
-    width, height = image(path)
-    return f'<img src="{path}" alt="{html.escape(alt)}" width="{width}" height="{height}" {extra}>'
+def trident(key):
+    """The mark, as an inline SVG whose gradient ids are unique on the page."""
+    svg = runpy.run_path(str(BRAND))["TRIDENT_SVG"]
+    svg = re.sub(r' id="(?!vt)[^"]*"', "", svg)
+    svg = re.sub(r'(id="|url\(#)vt', rf"\1valtrion-{key}-", svg)
+    return svg.replace('class="trident"', 'class="valtrion-trident"').replace("\n", "")
+
+
+def pulse(start, step, count, base, height):
+    """A path piece with one spike for each line of output."""
+    path = ""
+    for number in range(count):
+        x = start + number * step
+        path += f" L{x - 10} {base} L{x} {base - height} L{x + 9} {base + height // 2} L{x + 18} {base}"
+    return path
+
+
+def trace(lang, texts):
+    """The run on a time line: across on a wide screen, downwards on a phone."""
+    e = html.escape
+    run = texts["trace"]
+    seconds, lines, unit = run["seconds"], run["lines"], run["unit"][lang]
+
+    def x(second):
+        return 90 + second * 108
+
+    last = len(lines) - 1
+    out = [f'<svg class="valtrion-trace" viewBox="0 0 1440 330" role="img">',
+           f'  <desc>{e(run["description"][lang])}</desc>',
+           f'  <path class="valtrion-live" d="M30 190{pulse(x(0), 108, len(lines), 190, 68)}"/>',
+           f'  <path class="valtrion-flat" d="M{x(last) + 18} 190 L1340 190"/>']
+    for number, line in enumerate(lines):
+        y = 24 + number * 29
+        out.append(f'  <line class="valtrion-lead" x1="{x(number)}" y1="{y + 8}" x2="{x(number)}" y2="118"/>')
+        out.append(f'  <text class="valtrion-log" x="{x(number) - 6}" y="{y}">{e(line)}</text>')
+    for number in range(1, seconds + 1):
+        at = x(last + number)
+        out.append(f'  <line class="valtrion-tick" x1="{at}" y1="182" x2="{at}" y2="198"/>')
+        out.append(f'  <text class="valtrion-second" x="{at}" y="232" text-anchor="middle" font-size="{12 + number * 2.4:.0f}" '
+                   f'opacity="{0.35 + number * 0.08:.2f}">{number} {unit}</text>')
+    out.append(f'  <text class="valtrion-quiet" x="{x(last + seconds / 2)}" y="160" text-anchor="middle">{e(run["quiet"][lang])}</text>')
+    out.append('  <g class="valtrion-stamp">')
+    out.append(f'    <g transform="translate(1326 142) scale(.36)">{trident("wide").split(">", 1)[1].rsplit("</svg>", 1)[0]}</g>')
+    out.append(f'    <text class="valtrion-verdict" x="1420" y="314" text-anchor="end">{e(run["status"])}</text>')
+    out.append(f'    <text class="valtrion-reason" x="1140" y="300" text-anchor="end">{e(run["reason"])}</text>')
+    out.append("  </g>")
+    out.append("</svg>")
+
+    out.append('<div class="valtrion-fall">')
+    for line in lines:
+        out.append(f'  <p class="valtrion-row">{e(line)}</p>')
+    out.append('  <div class="valtrion-gap">')
+    step = max(1, seconds // 4)
+    for number in range(step, seconds, step):
+        out.append(f"    <p>{number} {unit}</p>")
+    out.append(f'    <p>{e(run["quietTotal"][lang])}</p>')
+    out.append("  </div>")
+    out.append(f'  <div class="valtrion-end">{trident("tall")}<div><p class="valtrion-vword">{e(run["status"])}</p>'
+               f'<p class="valtrion-vreason">{e(run["reason"])}</p></div></div>')
+    out.append("</div>")
+    return out
+
+
+def shape(value):
+    """The drawing of one ending: how the line of that run looks."""
+    beat = pulse(30, 52, 3, 30, 20)
+    paths = {
+        "PASS": [("valtrion-live", f"M0 30{beat} L214 30")],
+        "FAIL": [("valtrion-live", f"M0 30{beat} L170 30"), ("valtrion-bad", "M170 30 L188 6 L204 54")],
+        "TIMEOUT": [("valtrion-live", f"M0 30{pulse(30, 40, 5, 30, 20)} L218 30"), ("valtrion-bad", "M222 4 L222 56")],
+        "STALL": [("valtrion-live", f"M0 30{beat} L152 30"), ("valtrion-flat", "M152 30 L218 30"),
+                  ("valtrion-bad", "M224 14 L224 46")],
+        "BLOCKED": [("valtrion-live", "M0 30 L34 30"), ("valtrion-wait", "M46 18 L70 42 M70 18 L46 42"),
+                    ("valtrion-ghost", "M86 30 L236 30")],
+        "NEEDS_PERMISSION": [("valtrion-live", f"M0 30{beat} L156 30"), ("valtrion-wait", "M164 10 L164 50 M176 10 L176 50"),
+                             ("valtrion-ghost", "M188 30 L236 30")],
+    }
+    svg = '<svg class="valtrion-shape" viewBox="0 0 240 60" focusable="false">'
+    svg += "".join(f'<path class="{kind}" d="{path}"/>' for kind, path in paths[value])
+    if value == "PASS":
+        svg += '<circle class="valtrion-dot" cx="220" cy="30" r="7"/>'
+    return svg + "</svg>"
 
 
 def render(lang, project, texts):
     """Returns one language's page."""
     e = html.escape
-    lede, steps = description(lang)
     title = project["title"]
-    blocks = {block["type"]: block for block in texts["blocks"]}
-    hero = texts["hero"]
+    hero, endings, evidence = texts["hero"], texts["endings"], texts["evidence"]
+    agent, unity, setup = texts["agent"], texts["unity"], texts["setup"]
+    github = project["links"]["github"]
 
     facts = [(LABELS[lang][key], date_label(project[key], lang)) for key in ("released", "updated") if key in project]
     status = project["status"] if lang == "en" else STATUS_RU[project["status"]]
@@ -100,96 +179,104 @@ def render(lang, project, texts):
         """Appends a line at an indent depth."""
         out.append("  " * depth + line)
 
-    def links(depth):
-        """Appends the GitHub and Quick Start buttons."""
-        add(depth, '<div class="valtrion-links">')
-        add(depth + 1, f'<a class="valtrion-button" href="{e(project["links"]["github"])}">{e(hero["github"][lang])}</a>')
-        add(depth + 1, f'<a class="valtrion-button valtrion-button-quiet" href="{e(texts["quickStartUrl"])}">{e(hero["quickStart"][lang])}</a>')
-        add(depth, "</div>")
-
-    def section(kind):
-        """Opens a section with the label and title of its block."""
-        add(1, '<section class="valtrion-section">')
-        add(2, '<div class="valtrion-heading">')
-        add(3, f'<p class="valtrion-label">{e(blocks[kind]["label"][lang])}</p>')
-        add(3, f'<h2>{e(blocks[kind]["title"][lang])}</h2>')
-        add(2, "</div>")
+    def section(name, block):
+        """Opens a section on the line, with its heading."""
+        add(2, f'<section class="valtrion-section valtrion-{name}">')
+        add(3, f"<h2>{e(block['title'][lang])}</h2>")
 
     add(0, "<!-- Built by build_page.py; do not edit by hand. -->")
     add(0, '<div class="valtrion-page">')
+
     add(1, '<section class="valtrion-hero">')
-    add(2, '<div class="valtrion-hero-copy">')
-    add(3, f'<p class="valtrion-kicker">{e(hero["kicker"][lang])}</p>')
-    add(3, f"<h1>{e(title)}</h1>")
-    add(3, f'<p class="valtrion-tagline">{e(hero["tagline"][lang])}</p>')
-    add(3, f'<p class="valtrion-lede">{e(lede)}</p>')
-    add(3, f'<p class="valtrion-command">{e(hero["install"])}</p>')
-    links(3)
+    add(2, '<div class="valtrion-wrap valtrion-top">')
+    add(3, f'<p class="valtrion-name">{trident("name")}<span>{e(title)}</span></p>')
+    add(3, '<div class="valtrion-hero-copy">')
+    first, second = hero["title"][lang]
+    add(4, f"<h1><span>{e(first)}</span> <span>{e(second)}</span></h1>")
+    add(4, f'<p class="valtrion-sub">{e(hero["sub"][lang])}</p>')
+    add(4, '<div class="valtrion-links">')
+    add(5, f'<a class="valtrion-button valtrion-solid" href="#valtrion-setup">{e(hero["setup"][lang])}</a>')
+    add(5, f'<a class="valtrion-button" href="{e(github)}">{e(hero["github"][lang])}</a>')
+    add(4, "</div>")
+    add(3, "</div>")
+    add(2, "</div>")
+    for line in trace(lang, texts):
+        add(2, line)
+    add(2, f'<div class="valtrion-wrap"><p class="valtrion-caption">{e(texts["trace"]["caption"][lang])}</p></div>')
+    add(1, "</section>")
+
+    add(1, '<div class="valtrion-wrap valtrion-flow">')
+
+    section("endings", endings)
+    add(3, f'<p class="valtrion-body">{e(description(lang))}</p>')
+    add(3, '<ul class="valtrion-ways">')
+    for item in endings["items"]:
+        value = item["value"]
+        add(4, f'<li class="valtrion-way valtrion-{value.lower()}">')
+        add(5, f"<h3>{value.replace('_', '_<wbr>')}</h3>")
+        add(5, shape(value))
+        add(5, "<div>")
+        add(6, f"<p>{e(item['text'][lang])}</p>")
+        if "output" in item:
+            add(6, f'<p class="valtrion-output" lang="en"><code>{e(item["output"])}</code></p>')
+        add(5, "</div>")
+        add(4, "</li>")
+    add(3, "</ul>")
+    add(3, f'<p class="valtrion-note">{e(endings["note"][lang])}</p>')
+    add(2, "</section>")
+
+    section("evidence", evidence)
+    add(3, f'<p class="valtrion-body">{e(evidence["body"][lang])}</p>')
+    add(3, '<dl class="valtrion-files">')
+    for item in evidence["files"]:
+        add(4, "<div>")
+        add(5, f'<dt><code>{e(item["name"])}</code><span>{e(item["text"][lang])}</span></dt>')
+        excerpt = e(item["excerpt"], quote=False).replace("\n", "<br>")
+        add(5, f'<dd lang="en"><code>{excerpt}</code></dd>')
+        add(4, "</div>")
+    add(3, "</dl>")
+    add(2, "</section>")
+
+    section("agent", agent)
+    add(3, '<dl class="valtrion-asks">')
+    for ask in agent["asks"]:
+        add(4, f"<div><dt>{e(ask['say'][lang])}</dt><dd>{e(ask['does'][lang])}</dd></div>")
+    add(3, "</dl>")
+    add(2, "</section>")
+
+    section("unity", unity)
+    add(3, f'<p class="valtrion-body">{e(unity["body"][lang])}</p>')
+    add(3, f'<p class="valtrion-found" lang="en"><code>{e(unity["output"])}</code></p>')
+    width, height = image("assets/page/runs.webp")
+    add(3, '<figure class="valtrion-shot" tabindex="0">')
+    add(4, f'<img src="assets/page/runs.webp" alt="{e(unity["alt"][lang])}" width="{width}" height="{height}" '
+           'loading="lazy" decoding="async">')
+    add(3, "</figure>")
+    add(3, f'<p class="valtrion-body valtrion-small">{e(unity["pipelines"][lang])}</p>')
+    add(2, "</section>")
+
+    add(2, '<section class="valtrion-section valtrion-setup" id="valtrion-setup">')
+    add(3, f"<h2>{e(setup['title'][lang])}</h2>")
+    add(3, f'<p class="valtrion-body">{e(setup["body"][lang])}</p>')
+    add(3, f'<p class="valtrion-prompt" lang="en"><code>{e(setup["prompt"])}</code></p>')
+    add(3, f'<p class="valtrion-hand">{e(setup["byHand"][lang])} <code>{e(setup["install"])}</code></p>')
+    add(3, '<div class="valtrion-links">')
+    add(4, f'<a class="valtrion-button valtrion-solid" href="{e(github)}">{e(hero["github"][lang])}</a>')
+    add(4, f'<a class="valtrion-button" href="{e(texts["quickStartUrl"])}">{e(setup["quickStart"][lang])}</a>')
+    add(3, "</div>")
+    add(3, f"<h3>{e(setup['limitsTitle'][lang])}</h3>")
+    add(3, '<ul class="valtrion-limits">')
+    for item in setup["limits"]:
+        add(4, f"<li>{e(item[lang])}</li>")
+    add(3, "</ul>")
     add(3, '<dl class="valtrion-facts">')
     for label, value in facts:
         add(4, f"<div><dt>{label}</dt><dd>{e(value)}</dd></div>")
     add(3, "</dl>")
-    add(3, '<div class="valtrion-tags">')
-    for tag in tags:
-        add(4, f"<span>{e(tag)}</span>")
-    add(3, "</div>")
-    add(2, "</div>")
-    symbol = img("assets/page/symbol.webp", "", 'decoding="async"')
-    add(2, f'<figure class="valtrion-symbol">{symbol}</figure>')
-    add(1, "</section>")
+    add(3, f'<p class="valtrion-tags">{"".join(f"<span>{e(tag)}</span> " for tag in tags).strip()}</p>')
+    add(2, "</section>")
 
-    section("steps")
-    add(2, '<div class="valtrion-steps">')
-    for number, step in enumerate(steps, 1):
-        add(3, "<article>")
-        add(4, f'<p class="valtrion-number" aria-hidden="true">{number}</p>')
-        add(4, f"<p>{e(step)}</p>")
-        add(3, "</article>")
-    add(2, "</div>")
-    add(1, "</section>")
-
-    section("results")
-    add(2, '<div class="valtrion-results">')
-    for item in blocks["results"]["items"]:
-        add(3, f'<article class="valtrion-{item["value"].lower()}">')
-        add(4, f"<h3>{e(item['value'])}</h3>")
-        add(4, f"<p>{e(item['text'][lang])}</p>")
-        add(3, "</article>")
-    add(2, "</div>")
-    add(1, "</section>")
-
-    section("dashboard")
-    add(2, f'<p class="valtrion-body">{e(blocks["dashboard"]["body"][lang])}</p>')
-    add(2, '<figure class="valtrion-shot">')
-    shot = img("assets/page/dashboard.webp", blocks["dashboard"]["alt"][lang], 'loading="lazy" decoding="async"')
-    add(3, f'<a href="assets/page/dashboard.webp">{shot}</a>')
-    add(2, "</figure>")
-    add(1, "</section>")
-
-    agent = blocks["agent"]
-    section("agent")
-    add(2, f'<p class="valtrion-body">{e(agent["body"][lang])}</p>')
-    add(2, f'<p class="valtrion-command valtrion-prompt" lang="en">{e(agent["prompt"])}</p>')
-    add(2, '<dl class="valtrion-asks">')
-    for ask in agent["asks"]:
-        add(3, f"<div><dt>{e(ask['say'][lang])}</dt><dd>{e(ask['does'][lang])}</dd></div>")
-    add(2, "</dl>")
-    add(1, "</section>")
-
-    section("limits")
-    add(2, '<ul class="valtrion-limits">')
-    for item in blocks["limits"]["items"]:
-        add(3, f"<li>{e(item[lang])}</li>")
-    add(2, "</ul>")
-    add(1, "</section>")
-
-    add(1, '<section class="valtrion-cta">')
-    add(2, "<div>")
-    add(3, f'<p class="valtrion-label">{e(texts["cta"]["label"][lang])}</p>')
-    add(3, f"<h2>{e(title)}</h2>")
-    add(2, "</div>")
-    links(2)
-    add(1, "</section>")
+    add(1, "</div>")
     add(0, "</div>")
     return "\n".join(out) + "\n"
 
