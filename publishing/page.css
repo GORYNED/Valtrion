@@ -220,6 +220,15 @@
   background: var(--valtrion-navy);
   box-shadow: var(--shadow-lg, 0 30px 90px rgba(0, 0, 0, 0.1));
 }
+.valtrion-page .valtrion-shot a {
+  display: block;
+}
+/* The frame clips what lies outside it, so the focus ring is drawn inside. */
+.valtrion-page .valtrion-shot a:focus-visible {
+  border-radius: var(--radius-md, 18px);
+  outline: 3px solid var(--valtrion-sky);
+  outline-offset: -3px;
+}
 .valtrion-page .valtrion-shot img {
   display: block;
   width: 100%;
