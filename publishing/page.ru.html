@@ -1,0 +1,125 @@
+<!-- Built by build_page.py; do not edit by hand. -->
+<div class="valtrion-page">
+  <section class="valtrion-hero">
+    <div class="valtrion-hero-copy">
+      <p class="valtrion-kicker">Кроссплатформенная проверка на устройствах</p>
+      <h1>Valtrion</h1>
+      <p class="valtrion-tagline">Собрать. Запустить. Доказать результат.</p>
+      <p class="valtrion-lede">Valtrion запускает тест или проверку приложения как контролируемую задачу: с лимитом времени, обнаружением зависаний, понятным результатом и сохранёнными журналами. Если проверка зависла, упала на полпути или шла на другой машине, Valtrion сохраняет статус, события и вывод консоли, и видно, что именно выполнялось.</p>
+      <p class="valtrion-command">pipx install valtrion</p>
+      <div class="valtrion-links">
+        <a class="valtrion-button" href="https://github.com/GORYNED/Valtrion">Открыть на GitHub</a>
+        <a class="valtrion-button valtrion-button-quiet" href="https://github.com/GORYNED/Valtrion/blob/main/docs/quick-start.md">Быстрый старт</a>
+      </div>
+      <dl class="valtrion-facts">
+        <div><dt>Дата релиза</dt><dd>ноябрь 2026</dd></div>
+        <div><dt>Последнее обновление</dt><dd>25 декабря 2026</dd></div>
+        <div><dt>Статус</dt><dd>Активный</dd></div>
+      </dl>
+      <div class="valtrion-tags">
+        <span>Python</span>
+        <span>CLI</span>
+        <span>Unity</span>
+        <span>Инструменты разработчика</span>
+      </div>
+    </div>
+    <figure class="valtrion-symbol"><img src="assets/page/symbol.webp" alt="" width="512" height="512" decoding="async"></figure>
+  </section>
+  <section class="valtrion-section">
+    <div class="valtrion-heading">
+      <p class="valtrion-label">Как это работает</p>
+      <h2>Одна команда на входе, один результат на выходе</h2>
+    </div>
+    <div class="valtrion-steps">
+      <article>
+        <p class="valtrion-number" aria-hidden="true">1</p>
+        <p>Вы передаёте Valtrion команду: свои тесты, проверку данных или план для Unity.</p>
+      </article>
+      <article>
+        <p class="valtrion-number" aria-hidden="true">2</p>
+        <p>Он запускает команду на этой машине или на настроенном SSH-хосте с заданными вами ограничениями.</p>
+      </article>
+      <article>
+        <p class="valtrion-number" aria-hidden="true">3</p>
+        <p>Задача завершается одним результатом, например PASS, FAIL, TIMEOUT или STALL, если слишком долго не было прогресса, и записываются job.json, events.jsonl и console.log.</p>
+      </article>
+    </div>
+  </section>
+  <section class="valtrion-section">
+    <div class="valtrion-heading">
+      <p class="valtrion-label">Результаты</p>
+      <h2>Задача заканчивается понятным ответом</h2>
+    </div>
+    <div class="valtrion-results">
+      <article class="valtrion-pass">
+        <h3>PASS</h3>
+        <p>Проверка прошла. Обычная команда завершилась с кодом 0.</p>
+      </article>
+      <article class="valtrion-fail">
+        <h3>FAIL</h3>
+        <p>Проверка не прошла. Причину показывает сохранённый журнал.</p>
+      </article>
+      <article class="valtrion-timeout">
+        <h3>TIMEOUT</h3>
+        <p>Команда работала дольше отведённого времени и была остановлена.</p>
+      </article>
+      <article class="valtrion-stall">
+        <h3>STALL</h3>
+        <p>Слишком долго не было прогресса, и команда была остановлена.</p>
+      </article>
+      <article class="valtrion-blocked">
+        <h3>BLOCKED</h3>
+        <p>Чего-то не хватило или задачу отменили. Ничего не доказано.</p>
+      </article>
+      <article class="valtrion-needs_permission">
+        <h3>NEEDS_PERMISSION</h3>
+        <p>Сначала нужно что-то разрешить. В сообщении сказано что.</p>
+      </article>
+    </div>
+  </section>
+  <section class="valtrion-section">
+    <div class="valtrion-heading">
+      <p class="valtrion-label">Панель</p>
+      <h2>Видно, что сейчас выполняется</h2>
+    </div>
+    <p class="valtrion-body">Какие запуски Unity и устройства заняты, как далеко прошли тесты, сколько осталось памяти и места на диске и кто ждёт своей очереди. Панель только показывает и ничего не меняет.</p>
+    <figure class="valtrion-shot">
+      <a href="assets/page/dashboard.webp"><img src="assets/page/dashboard.webp" alt="Панель Valtrion во время двух прогонов тестов Unity: оба слота редактора заняты, два Android-устройства свободны." width="1600" height="924" loading="lazy" decoding="async"></a>
+    </figure>
+  </section>
+  <section class="valtrion-section">
+    <div class="valtrion-heading">
+      <p class="valtrion-label">Вместе с ИИ-агентом</p>
+      <h2>Терминал не нужен</h2>
+    </div>
+    <p class="valtrion-body">Откройте проект в агенте для программирования, который умеет запускать команды, и вставьте этот текст. Агент установит Valtrion, один раз запустит вашу проверку и оставит заметку для следующих сессий.</p>
+    <p class="valtrion-command valtrion-prompt" lang="en">Set up Valtrion in this project. Follow https://raw.githubusercontent.com/GORYNED/Valtrion/main/docs/ai-agent-setup.md</p>
+    <dl class="valtrion-asks">
+      <div><dt>Запусти тесты.</dt><dd>Запускает их как контролируемую задачу и сообщает результат.</dd></div>
+      <div><dt>Что сейчас идёт? Не зависло?</dt><dd>Показывает задачи всех проектов и сессий.</dd></div>
+      <div><dt>Почему упало?</dt><dd>Читает сохранённый журнал и объясняет причину.</dd></div>
+      <div><dt>Останови.</dt><dd>Останавливает задачу и всё, что она запустила.</dd></div>
+    </dl>
+  </section>
+  <section class="valtrion-section">
+    <div class="valtrion-heading">
+      <p class="valtrion-label">Статус и ограничения</p>
+      <h2>Стабильная версия, пробелы известны</h2>
+    </div>
+    <ul class="valtrion-limits">
+      <li>Стабильная программа под лицензией MIT начиная с версии 1.0.0. Консольный инструмент опубликован в PyPI, требует Python 3.10 или новее и не имеет других зависимостей.</li>
+      <li>Интеграция с приложениями есть только для Unity, нужна версия 6000.6 или новее. Для других движков доступны задачи из команд.</li>
+      <li>Проверки выполняют доверенный код с вашими правами. Прочитайте модель доверия, прежде чем брать незнакомый проект или удалённый хост.</li>
+    </ul>
+  </section>
+  <section class="valtrion-cta">
+    <div>
+      <p class="valtrion-label">Проект GORYNED с открытым кодом</p>
+      <h2>Valtrion</h2>
+    </div>
+    <div class="valtrion-links">
+      <a class="valtrion-button" href="https://github.com/GORYNED/Valtrion">Открыть на GitHub</a>
+      <a class="valtrion-button valtrion-button-quiet" href="https://github.com/GORYNED/Valtrion/blob/main/docs/quick-start.md">Быстрый старт</a>
+    </div>
+  </section>
+</div>

@@ -19,6 +19,11 @@
   "links": {
     "github": "https://github.com/GORYNED/Valtrion"
   },
+  "page": {
+    "en": "page.html",
+    "ru": "page.ru.html",
+    "css": "page.css"
+  },
   "descriptions": {
     "en": "descriptions/en.md",
     "ru": "descriptions/ru.md"
