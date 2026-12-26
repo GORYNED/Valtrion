@@ -45,6 +45,20 @@
             "en": "There was no progress for too long, so the command was stopped.",
             "ru": "Слишком долго не было прогресса, и команда была остановлена."
           }
+        },
+        {
+          "value": "BLOCKED",
+          "text": {
+            "en": "Something was missing or the job was cancelled. Nothing was proven.",
+            "ru": "Чего-то не хватило или задачу отменили. Ничего не доказано."
+          }
+        },
+        {
+          "value": "NEEDS_PERMISSION",
+          "text": {
+            "en": "You have to allow something first. The message says what.",
+            "ru": "Сначала нужно что-то разрешить. В сообщении сказано что."
+          }
         }
       ]
     },

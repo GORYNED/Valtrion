@@ -41,7 +41,7 @@
       </article>
       <article>
         <p class="valtrion-number" aria-hidden="true">3</p>
-        <p>Задача завершается одним результатом: PASS, FAIL, TIMEOUT или STALL, если слишком долго не было прогресса, и записываются job.json, events.jsonl и console.log.</p>
+        <p>Задача завершается одним результатом, например PASS, FAIL, TIMEOUT или STALL, если слишком долго не было прогресса, и записываются job.json, events.jsonl и console.log.</p>
       </article>
     </div>
   </section>
@@ -67,6 +67,14 @@
         <h3>STALL</h3>
         <p>Слишком долго не было прогресса, и команда была остановлена.</p>
       </article>
+      <article class="valtrion-blocked">
+        <h3>BLOCKED</h3>
+        <p>Чего-то не хватило или задачу отменили. Ничего не доказано.</p>
+      </article>
+      <article class="valtrion-needs_permission">
+        <h3>NEEDS_PERMISSION</h3>
+        <p>Сначала нужно что-то разрешить. В сообщении сказано что.</p>
+      </article>
     </div>
   </section>
   <section class="valtrion-section">
@@ -76,7 +84,7 @@
     </div>
     <p class="valtrion-body">Какие запуски Unity и устройства заняты, как далеко прошли тесты, сколько осталось памяти и места на диске и кто ждёт своей очереди. Панель только показывает и ничего не меняет.</p>
     <figure class="valtrion-shot">
-      <img src="assets/page/dashboard.webp" alt="Панель Valtrion во время двух прогонов тестов Unity: оба слота редактора заняты, два Android-устройства свободны." width="1600" height="924" loading="lazy" decoding="async">
+      <a href="assets/page/dashboard.webp"><img src="assets/page/dashboard.webp" alt="Панель Valtrion во время двух прогонов тестов Unity: оба слота редактора заняты, два Android-устройства свободны." width="1600" height="924" loading="lazy" decoding="async"></a>
     </figure>
   </section>
   <section class="valtrion-section">

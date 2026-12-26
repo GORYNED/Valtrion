@@ -161,7 +161,8 @@ def render(lang, project, texts):
     section("dashboard")
     add(2, f'<p class="valtrion-body">{e(blocks["dashboard"]["body"][lang])}</p>')
     add(2, '<figure class="valtrion-shot">')
-    add(3, img("assets/page/dashboard.webp", blocks["dashboard"]["alt"][lang], 'loading="lazy" decoding="async"'))
+    shot = img("assets/page/dashboard.webp", blocks["dashboard"]["alt"][lang], 'loading="lazy" decoding="async"')
+    add(3, f'<a href="assets/page/dashboard.webp">{shot}</a>')
     add(2, "</figure>")
     add(1, "</section>")
 

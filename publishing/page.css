@@ -164,9 +164,6 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2, 1rem);
 }
-.valtrion-page .valtrion-results {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
 .valtrion-page :where(.valtrion-steps, .valtrion-results) article {
   padding: var(--space-3, 1.5rem);
   border: var(--border-width, 1px) solid var(--border, #dddddd);
@@ -193,6 +190,10 @@
   border-top: var(--space-05, 0.25rem) solid var(--valtrion-blue);
   font-size: var(--font-2xl, 1.5rem);
   letter-spacing: var(--tracking-wide, 0.08em);
+  overflow-wrap: anywhere;
+}
+.valtrion-page .valtrion-results .valtrion-needs_permission h3 {
+  font-size: var(--font-lg, 1.125rem);
 }
 .valtrion-page .valtrion-results .valtrion-pass h3 {
   border-top-color: #13a878;
@@ -200,7 +201,7 @@
 .valtrion-page .valtrion-results .valtrion-fail h3 {
   border-top-color: #e0484d;
 }
-.valtrion-page .valtrion-results :where(.valtrion-timeout, .valtrion-stall) h3 {
+.valtrion-page .valtrion-results :where(.valtrion-timeout, .valtrion-stall, .valtrion-blocked, .valtrion-needs_permission) h3 {
   border-top-color: #e8a22c;
 }
 :root[data-theme="dark"] .valtrion-page .valtrion-steps .valtrion-number {

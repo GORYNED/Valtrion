@@ -41,7 +41,7 @@
       </article>
       <article>
         <p class="valtrion-number" aria-hidden="true">3</p>
-        <p>It ends the job with one result, PASS, FAIL, TIMEOUT or STALL when there was no progress for too long, and writes job.json, events.jsonl and console.log.</p>
+        <p>It ends the job with one result, such as PASS, FAIL, TIMEOUT, or STALL when there was no progress for too long, and writes job.json, events.jsonl and console.log.</p>
       </article>
     </div>
   </section>
@@ -67,6 +67,14 @@
         <h3>STALL</h3>
         <p>There was no progress for too long, so the command was stopped.</p>
       </article>
+      <article class="valtrion-blocked">
+        <h3>BLOCKED</h3>
+        <p>Something was missing or the job was cancelled. Nothing was proven.</p>
+      </article>
+      <article class="valtrion-needs_permission">
+        <h3>NEEDS_PERMISSION</h3>
+        <p>You have to allow something first. The message says what.</p>
+      </article>
     </div>
   </section>
   <section class="valtrion-section">
@@ -76,7 +84,7 @@
     </div>
     <p class="valtrion-body">Which Unity runs and devices are busy, how far the tests have come, how much memory and disk are left, and who is waiting. The dashboard only shows; it changes nothing.</p>
     <figure class="valtrion-shot">
-      <img src="assets/page/dashboard.webp" alt="The Valtrion dashboard during two Unity test runs: both Editor slots busy, two Android devices free." width="1600" height="924" loading="lazy" decoding="async">
+      <a href="assets/page/dashboard.webp"><img src="assets/page/dashboard.webp" alt="The Valtrion dashboard during two Unity test runs: both Editor slots busy, two Android devices free." width="1600" height="924" loading="lazy" decoding="async"></a>
     </figure>
   </section>
   <section class="valtrion-section">
