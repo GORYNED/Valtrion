@@ -4,7 +4,7 @@ The Python CLI and library that drive Valtrion checks on local and SSH hosts.
 
 Core handles host selection, resource locks, supervised jobs, platform providers, result collection and metric comparison. The runtime needs Python 3.10 or newer and uses only the standard library. Unity, device tools and project-defined build methods are required only for the checks that use them.
 
-You do not have to use a terminal. Tell your coding agent: "Set up Valtrion in this project. Follow https://raw.githubusercontent.com/GORYNED/Valtrion/main/docs/ai-agent-setup.md", and from then on ask in your own words: "run the tests", "why did it hang?", "stop it", "update Valtrion". `valtrion guide` tells the agent which command answers which request.
+You do not have to use a terminal. Tell your coding agent: "Set up Valtrion in this project. Follow https://github.com/GORYNED/Valtrion", and from then on ask in your own words: "run the tests", "why did it hang?", "stop it", "update Valtrion". `valtrion guide` tells the agent which command answers which request.
 
 Use `valtrion job start -- ...` to supervise an ordinary command without Unity. It retains process status, events and console output, with timeouts and resource leases. See the Quick Start for a Python data check, including failure and timeout cases. Command jobs do not produce app-side plan results for `compare` or `report`.
 

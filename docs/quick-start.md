@@ -2,7 +2,7 @@
 
 Install Valtrion and run your first supervised checks in about five minutes. No Unity, device or other dependency is needed. For a Unity project, continue with the [Unity Quick Start](unity-quick-start.md) afterwards.
 
-**With an AI agent** you need none of the commands below. Tell it: "Set up Valtrion in this project. Follow https://raw.githubusercontent.com/GORYNED/Valtrion/main/docs/ai-agent-setup.md", and afterwards ask in your own words ([what you can ask](agent-guide.md)). This page is the same flow by hand, in a terminal.
+**With an AI agent** you need none of the commands below. Tell it: "Set up Valtrion in this project. Follow https://github.com/GORYNED/Valtrion", and afterwards ask in your own words ([what you can ask](agent-guide.md)). This page is the same flow by hand, in a terminal.
 
 You need Python 3.10 or newer.
 

@@ -3,7 +3,7 @@
 Tell Claude Code, Codex or any coding agent that can read files and run commands in your project:
 
 ```text
-Set up Valtrion in this project. Follow https://raw.githubusercontent.com/GORYNED/Valtrion/main/docs/ai-agent-setup.md
+Set up Valtrion in this project. Follow https://github.com/GORYNED/Valtrion
 ```
 
 The agent reads the prompt below and does the rest; if yours cannot open links, paste the prompt itself. It works for any project and needs no plugin. Afterwards you ask for things in your own words ("run the tests", "why did it hang?", "update Valtrion"), and the agent looks up what to run in the [agent guide](agent-guide.md).

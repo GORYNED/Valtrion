@@ -20,7 +20,7 @@ You do not have to use a terminal: say what you want in your own words, and your
 Open your project in Claude Code, Codex or another coding agent that can run commands, and paste:
 
 ```text
-Set up Valtrion in this project. Follow https://raw.githubusercontent.com/GORYNED/Valtrion/main/docs/ai-agent-setup.md
+Set up Valtrion in this project. Follow https://github.com/GORYNED/Valtrion
 ```
 
 The agent finds your check, installs Valtrion, runs the check once and leaves a short note in the project, so that later sessions know what to do. From then on just ask, in any language:
