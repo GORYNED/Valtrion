@@ -196,13 +196,14 @@ function waitingRunCard(r) {
   const m = el('div', 'meta'); m.append(el('span', '', `waiting ${dur(w.waitedSec)}`), el('span', '', 'Unity has not started')); c.append(m);
   return c;
 }
-function runsTable(runs) {
+function runsTable(runs, hosts) { // `hosts`: the name of the host of each run, for the view of all hosts
   if (!runs.length) return el('div', 'empty', 'No Unity run is recorded.');
-  return table(['Run', 'Project', 'Status', 'Started', 'Unity ran', 'Result'], runs.map((r) => {
+  const name = (text) => { const c = el('span', '', text); c.style.whiteSpace = 'nowrap'; return c; };
+  return table([...(hosts ? ['Host'] : []), 'Run', 'Project', 'Status', 'Started', 'Unity ran', 'Result'], runs.map((r, i) => {
     const t = r.progress || r.tests, ended = r.activity === 'ended';
     const text = [ended ? r.reason : r.activity === 'lost' ? 'its process is gone' : r.waiting ? `waits for ${r.waiting.resource}` : '', t && t.total && !(r.reason || '').includes('the test that ran') ? testsText(t) : ''].filter(Boolean).join(' · ');
     const cell = el('span', '', short(text, 160)); cell.title = text;
-    return [r.title, r.project, status(ended ? (r.status || 'ended') : r.activity), dur(r.ageSec) + ' ago', r.unitySec == null ? '' : dur(r.unitySec), cell];
+    return [...(hosts ? [name(hosts[i])] : []), r.title, name(short(r.project, 32)), status(ended ? (r.status || 'ended') : r.activity), dur(r.ageSec) + ' ago', r.unitySec == null ? '' : dur(r.unitySec), cell];
   }));
 }
 function withWaiting(running, waiting, none) {
@@ -306,7 +307,9 @@ function renderView(s, h) {
 }
 function hostStats(s) {
   const slots = slotsOf(s), devs = (s.devices || []).filter((d) => d.exclusive), jobs = {};
-  s.jobs.forEach((j) => { const k = jobState(j) || 'unknown'; jobs[k] = (jobs[k] || 0) + 1; });
+  const count = (k) => { jobs[k] = (jobs[k] || 0) + 1; };
+  s.jobs.forEach((j) => count(jobState(j) || 'unknown'));
+  runsOf(s).forEach((r) => count(r.activity === 'ended' ? r.status || 'unknown' : r.activity));
   return { total: slots.capacity || slots.unityEditor.length, busy: slots.unityEditor.filter((x) => x.state === 'held').length, devTotal: devs.length, devBusy: devs.filter((d) => d.busy).length,
     active: s.jobs.filter(isRunning).length, waiting: waitingTotal(s), heldBack: heldBackOf(s), jobs, slots, devs };
 }
@@ -316,9 +319,10 @@ function renderAll(list) {
   const ok = list.filter((h) => h.snap).map((h) => ({ h, s: h.snap, st: hostStats(h.snap) }));
   const sum = (f) => ok.reduce((n, x) => n + f(x.st), 0);
   const total = sum((x) => x.total), busy = sum((x) => x.busy), devTotal = sum((x) => x.devTotal), devBusy = sum((x) => x.devBusy), active = sum((x) => x.active), waiting = sum((x) => x.waiting);
+  const held = ok.filter((x) => x.st.heldBack && x.st.busy < x.st.total), heldNote = !held.length ? '' : ' · a new run waits' + (list.length === 1 ? '' : held.length === 1 ? ` on ${held[0].h.name}` : ` on ${held.length} hosts`);
   fill($('all-tiles'), [
     tile('Hosts', `${ok.length}`, ok.length < list.length ? `${list.length - ok.length} not answering` : 'all answering', ok.length < list.length, 'Hosts that answered the last request.', `of ${list.length}`, null, list.length ? ok.length / list.length : 0),
-    tile('Unity slots', `${total - busy}`, `${busy} busy`, total > 0 && busy === total, 'Free places for a Unity Editor on all hosts together.', `free of ${total}`, null, total ? busy / total : 0),
+    tile('Unity slots', `${total - busy}`, `${busy} busy${heldNote}`, total > 0 && (busy === total || held.length > 0), held.map((x) => `${x.h.name}: ${x.st.heldBack}. `).join('') + 'Free places for a Unity Editor on all hosts together.', `free of ${total}`, null, total ? busy / total : 0),
     tile('Device slots', `${devTotal - devBusy}`, devTotal ? `${devBusy} busy` : 'no devices registered', false, 'Free phones, tablets and emulators on all hosts.', `free of ${devTotal}`, null, devTotal ? devBusy / devTotal : 0),
     tile('Jobs running', active, 'background pipelines', false, 'Detached jobs on all hosts.', null, null),
     tile('Waiting in line', waiting, waiting ? 'runs waiting for a slot, project or device' : 'no run is waiting', waiting > 0, 'Runs that asked for something somebody else holds.', null, null)]);
@@ -347,12 +351,18 @@ function renderAll(list) {
     const row = el('div'), sw = el('span', 'sw'); sw.style.background = color; row.append(sw, el('span', 'name', k), el('span', 'num', `${totals[k]} · ${(100 * totals[k] / all_n).toFixed(0)}%`)); legend.append(row);
   });
   const stats = [table(['Host', 'System', 'Unity slots busy', 'Devices busy', 'Jobs running', 'Waiting', 'Recent passed', 'Recent failed'], rows)];
-  if (all_n) { const c = el('div', 'card'); c.style.minHeight = '0'; c.style.marginTop = '12px'; c.append(el('div', 'title', `Recent jobs by outcome · ${all_n} in total`), stack, legend); stats.push(c); }
+  if (all_n) { const c = el('div', 'card'); c.style.minHeight = '0'; c.style.marginTop = '12px'; c.append(el('div', 'title', `Recent jobs and Unity runs by outcome · ${all_n} in total`), stack, legend); stats.push(c); }
   fill($('all-stats'), stats);
+
+  const byAge = (a, b) => (a == null ? 1e12 : a) - (b == null ? 1e12 : b);
+  const runRows = ok.flatMap(({ h, s }) => runsOf(s).map((r) => ({ h, r }))).sort((a, b) => byAge(a.r.ageSec, b.r.ageSec));
+  $('all-unity-runs-count').textContent = runRows.length || '';
+  const shownRuns = runRows.slice(0, 40);
+  fill($('all-unity-runs'), [runsTable(shownRuns.map((x) => x.r), shownRuns.map((x) => x.h.name))]);
 
   const jobRows = [];
   ok.forEach(({ h, s }) => s.jobs.forEach((j) => jobRows.push({ h, j })));
-  jobRows.sort((a, b) => (a.j.ageSec == null ? 1e12 : a.j.ageSec) - (b.j.ageSec == null ? 1e12 : b.j.ageSec));
+  jobRows.sort((a, b) => byAge(a.j.ageSec, b.j.ageSec));
   $('all-jobs-count').textContent = jobRows.length;
   fill($('all-jobs'), [table(['Host', 'Job', 'Project', 'Status', 'Started', 'Reason'], jobRows.slice(0, 40).map(({ h, j }) => [h.name, short(j.id, 56), j.project, status(jobState(j)), j.ageSec == null ? '' : dur(j.ageSec) + ' ago', short(j.reason, 80)]))]);
 }
@@ -423,7 +433,8 @@ def page() -> str:
 <h2 id="all-sec-running">Running now <span class="count" id="all-running-count"></span></h2>
 <p class="hint">Everything that holds a slot or runs in the background, on every host. The tag on a card says which host it is on.</p>
 <div id="all-running"></div>
-<h2>Statistics</h2><p class="hint">Per host: how much of its capacity is in use, and how the recent jobs ended.</p><div id="all-stats"></div>
+<h2>Statistics</h2><p class="hint">Per host: how much of its capacity is in use, and how the recent jobs and Unity runs ended.</p><div id="all-stats"></div>
+<h2>Recent Unity runs <span class="count" id="all-unity-runs-count"></span></h2><p class="hint">What was started with <code>valtrion unity run</code>, on every host.</p><div id="all-unity-runs"></div>
 <h2>Recent jobs <span class="count" id="all-jobs-count"></span></h2><div id="all-jobs"></div>
 </div>
 <div id="view-host" hidden>

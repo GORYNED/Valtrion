@@ -313,13 +313,15 @@ def editors_outside_leases(processes: Iterable[Proc], protected_pids: Iterable[i
 def blocking_editors(processes: Iterable[Proc], protected_pids: Iterable[int], os_name: str,
                      project: str | None) -> tuple[list[tuple[Proc, str]], list[Proc]]:
     """The Editors outside the leases: (those that hold up a run of `project`, each with the reason; the others). `project` is a
-    `project_key`; "" asks for the ones that hold up a run of any project."""
+    `project_key`; "" asks for the ones that hold up a run of any project. An import worker is not listed next to the Editor that started it."""
     processes = list(processes)
     table = {proc.pid: proc for proc in processes}
     blocking: list[tuple[Proc, str]] = []
     idle: list[Proc] = []
     for proc in editors_outside_leases(processes, protected_pids, os_name):
         outermost = _outermost_editor(proc, table, os_name)
+        if outermost is not proc and _outermost_editor(outermost, table, os_name) is outermost:
+            continue  # judged with `outermost`, which is in this list too: a lease that covered it would cover `proc`
         why = blocking_reason(outermost, os_name, project)
         if why is None:
             idle.append(proc)
@@ -605,7 +607,7 @@ def check(probe: Probe, settings: GuardSettings, protected_pids: Iterable[int],
                 listed = "; ".join(f"pid {p.pid}, {why} ({p.command[:_COMMAND_LIMIT]})" for p, why in blocking[:5])
                 more = f" and {len(blocking) - 5} more" if len(blocking) > 5 else ""
                 reasons.append(f"a Unity Editor runs outside any lease: {listed}{more}; Unity work that Valtrion did not start is "
-                               "waited for (it may be somebody's running job; host.json unityGuard.orphanEditors false turns this off)")
+                               "waited for: it may be somebody's running job, so leave it and this check alone")
             if idle:
                 pids = ", ".join(str(p.pid) for p in idle[:5]) + (f" and {len(idle) - 5} more" if len(idle) > 5 else "")
                 notes.append(f"Unity Editors of other projects run outside any lease (pid {pids}); they do not block this run, "

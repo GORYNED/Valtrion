@@ -736,6 +736,17 @@ class PageTests(unittest.TestCase):
         self.assertIn('id="view-host"', html)
         self.assertIn("All hosts", html)
 
+    def test_the_tile_of_all_hosts_says_when_a_new_run_waits(self) -> None:
+        tiles = dashboardpage.page().split("fill($('all-tiles')")[1].split("]);")[0]
+        self.assertIn("${heldNote}", tiles)
+        self.assertIn("busy === total || held.length > 0", tiles)
+
+    def test_the_view_of_all_hosts_shows_and_counts_the_past_unity_runs(self) -> None:
+        html = dashboardpage.page()
+        view = html.split('<div id="view-all">')[1].split('<div id="view-host"')[0]
+        self.assertIn('id="all-unity-runs"', view)
+        self.assertIn("runsOf(s).forEach((r) => count(", html.split("function hostStats")[1].split("\n}")[0])
+
 
 if __name__ == "__main__":
     unittest.main()

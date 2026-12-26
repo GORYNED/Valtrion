@@ -368,9 +368,18 @@ class ProjectTests(unittest.TestCase):
         worker = self.editor("-adb2 -batchMode -noUpm -name AssetImportWorker0 -parentPid 6000", pid=6001, ppid=6000)
         self.assertIsNone(self.check([parent, worker])[0])
         job = self.editor(f"-batchmode -projectPath {self.other} -runTests", pid=6000)
-        self.assertIn("pid 6001, a batch job", self.check([job, worker])[0] or "")
+        reason = self.check([job, worker])[0] or ""
+        self.assertIn("pid 6000, a batch job", reason)
+        self.assertNotIn("6001", reason, "a worker is no second Editor")
         alone = self.editor("-adb2 -batchMode -noUpm -name AssetImportWorker0", pid=6001, ppid=1)  # its Editor is gone
         self.assertIn("its project cannot be read", self.check([alone])[0] or "")
+        circle = [self.editor(f"-batchmode -projectPath {self.other} -runTests", pid=pid, ppid=ppid) for pid, ppid in ((6000, 6001), (6001, 6000))]
+        self.assertIsNotNone(self.check(circle)[0], "process ids that were used again must not hide an Editor")
+
+    def test_the_reason_does_not_offer_to_turn_the_check_off(self):
+        reason = self.check([self.editor(f"-batchmode -projectPath {self.other} -runTests")])[0] or ""
+        self.assertIn("leave it and this check alone", reason)
+        self.assertNotIn("orphanEditors", reason)
 
     def test_only_the_blocking_editors_are_listed(self):
         reason, notes = self.check([self.resident(self.other, pid=7000), self.resident(self.run_project, pid=7001)])

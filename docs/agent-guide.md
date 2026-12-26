@@ -41,7 +41,8 @@ shell ends it, so start it where your shell can wait long enough, or in the back
 at the folder you call from, not at the project. First the run waits until its project and a Unity slot are free, also while Unity works in
 another project without Valtrion. That wait is not part of `--timeout-sec`; `--lease-wait <seconds>` limits it. To stop the run use
 `valtrion job cancel <id>`, or stop the command you started; it closes its Unity and gives its locks back. Never end a Unity process by name or
-number: it may be the running work of another session. Ask before you stop a run of another session.
+number: it may be the running work of another session. For the same reason never turn off the check that makes a run wait (`unityGuard` in
+`host.json`) to get past other Unity work: tell the person what the run waits for and wait. Ask before you stop a run of another session.
 
 Every option is in `valtrion <command> --help` and in the [command line reference](https://github.com/GORYNED/Valtrion/blob/main/docs/cli.md).
 
