@@ -41,13 +41,15 @@
 
 /* the first screen */
 .valtrion-hero { padding: 44px 0 56px; }
-.valtrion-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 24px 32px; }
-.valtrion-page .valtrion-name { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; font: 600 24px/1 "valtrion-display", sans-serif; letter-spacing: -.01em; }
-.valtrion-name .valtrion-trident { width: 34px; height: 34px; }
+.valtrion-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: clamp(24px, 4vw, 64px); }
+.valtrion-hero-copy { grid-column: 1; grid-row: 1; }
+.valtrion-page .valtrion-name { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; align-items: center; gap: 14px; font: 600 clamp(28px, 3.6vw, 44px)/1 "valtrion-display", sans-serif; letter-spacing: -.01em; }
+.valtrion-name .valtrion-trident { width: clamp(104px, 15vw, 196px); height: clamp(104px, 15vw, 196px); }
 .valtrion-page h1 { font: 650 clamp(33px, 5vw, 62px)/1.05 "valtrion-display", sans-serif; letter-spacing: -.025em; color: var(--valtrion-ink); }
 .valtrion-page h1 span { display: block; }
 .valtrion-page .valtrion-sub { margin-top: 16px; font-size: 20px; color: var(--valtrion-muted); }
 .valtrion-links { display: flex; flex-wrap: wrap; gap: 12px; }
+.valtrion-hero-copy .valtrion-links { margin-top: 28px; }
 .valtrion-page a.valtrion-button { display: inline-block; padding: 12px 18px; border: 1px solid var(--valtrion-ink); border-radius: 8px; color: var(--valtrion-ink); font-weight: 600; font-size: 15px; line-height: 1.2; text-decoration: none; }
 .valtrion-page a.valtrion-solid { background: var(--valtrion-ink); color: var(--valtrion-bg); }
 .valtrion-page a.valtrion-button:focus-visible, .valtrion-shot:focus-visible { outline: 3px solid var(--valtrion-blue); outline-offset: 3px; }
@@ -136,7 +138,9 @@
 @media (max-width: 700px) {
   .valtrion-page { font-size: 16px; }
   .valtrion-hero { padding: 28px 0 36px; }
-  .valtrion-page .valtrion-name { margin-bottom: 16px; font-size: 20px; }
+  .valtrion-top { display: block; }
+  .valtrion-page .valtrion-name { flex-direction: row; gap: 12px; margin-bottom: 16px; font-size: 20px; }
+  .valtrion-name .valtrion-trident { width: 34px; height: 34px; }
   .valtrion-page .valtrion-sub { font-size: 16px; }
   .valtrion-trace { display: none; }
   .valtrion-fall { display: block; margin: 28px 24px 0; font: 14px/1 "valtrion-mono", ui-monospace, monospace; }

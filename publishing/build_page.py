@@ -189,15 +189,15 @@ def render(lang, project, texts):
 
     add(1, '<section class="valtrion-hero">')
     add(2, '<div class="valtrion-wrap valtrion-top">')
-    add(3, "<div>")
-    add(4, f'<p class="valtrion-name">{trident("name")}<span>{e(title)}</span></p>')
+    add(3, f'<p class="valtrion-name">{trident("name")}<span>{e(title)}</span></p>')
+    add(3, '<div class="valtrion-hero-copy">')
     first, second = hero["title"][lang]
     add(4, f"<h1><span>{e(first)}</span> <span>{e(second)}</span></h1>")
     add(4, f'<p class="valtrion-sub">{e(hero["sub"][lang])}</p>')
-    add(3, "</div>")
-    add(3, '<div class="valtrion-links">')
-    add(4, f'<a class="valtrion-button valtrion-solid" href="#valtrion-setup">{e(hero["setup"][lang])}</a>')
-    add(4, f'<a class="valtrion-button" href="{e(github)}">{e(hero["github"][lang])}</a>')
+    add(4, '<div class="valtrion-links">')
+    add(5, f'<a class="valtrion-button valtrion-solid" href="#valtrion-setup">{e(hero["setup"][lang])}</a>')
+    add(5, f'<a class="valtrion-button" href="{e(github)}">{e(hero["github"][lang])}</a>')
+    add(4, "</div>")
     add(3, "</div>")
     add(2, "</div>")
     for line in trace(lang, texts):
