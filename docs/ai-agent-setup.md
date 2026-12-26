@@ -55,8 +55,9 @@ edit every file yourself, and tell me the outcome in my language.
      it", "why did it hang", "show me", "update Valtrion" and the rest: `valtrion guide`.
 
    If the command is a `valtrion unity run`, write instead that only `STATUS PASS` is a
-   success, that the log is the `-logFile`, and that it ends with the shell that started
-   it (so run it in the background or with a long limit); leave out `job watch`.
+   success, that the log is the `-logFile` (give it an absolute path), and that it ends
+   with the shell that started it (so run it in the background or with a long limit);
+   leave out `job watch`.
    Run `valtrion guide` once. If the installed version does not know it, name
    https://github.com/GORYNED/Valtrion/blob/main/docs/agent-guide.md in the block instead.
 

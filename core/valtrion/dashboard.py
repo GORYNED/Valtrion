@@ -1,8 +1,9 @@
 """What the dashboard shows: one read-only snapshot of this machine, as plain JSON.
 
 Leases (who holds the project, the Editor slots and the devices, who waits), jobs (the running ones with their steps and phase, the recent
-ones with their status), Unity Editors that run now, free memory and disk. Nothing here changes anything: it reads the files Valtrion keeps
-under its home and asks the system for the process list and the free memory."""
+ones with their status), the `valtrion unity run`s (what they do or wait for, how the last ones ended), Unity Editors
+that run now, free memory and disk. Nothing here changes anything: it reads the files Valtrion keeps under its home and asks the system for
+the process list and the free memory."""
 from __future__ import annotations
 
 import json
@@ -14,10 +15,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
-from . import core, jobs, lease, testprogress, unityguard
+from . import config, core, jobs, lease, testprogress, unityguard, unityruns
 
 SCHEMA = "gdv.dashboard/1"
 RECENT_JOBS = 30
+RECENT_UNITY_RUNS = 15
+#: A process list older than this is not shown while a new one is read (after an idle time it could be hours old): the caller waits for it.
+STALE_PROCESSES_SEC = 30.0
+#: The same for the last answer of another host: it is shown as being asked again.
+STALE_REMOTE_SEC = 120.0
 EVENT_TAIL_BYTES = 512 * 1024
 COMMAND_LIMIT = 300
 _LEASE_TIMES = re.compile(r" since \S+, renewed \S+, ttl \d+s")  # of `LeaseRecord.describe`: noise when the holder is shown in one line
@@ -66,6 +72,23 @@ def leases(home: Path, now: datetime) -> list[dict]:
         if count:
             result.append({"resource": resource, "state": "free", "waiting": count})
     return result
+
+
+def waiting_count(home: Path, jobs_now: list[dict], runs: list[dict]) -> int:
+    """How many jobs and runs wait now. A run that waits for something outside the leases (memory, an Editor that Valtrion did not start) stands in
+    no line, and a job may wait for disk space, so the tickets alone are not all of them; each one is counted once."""
+    sessions = {job["id"] for job in jobs_now if job["activity"] == "waiting"} | {run["session"] for run in runs if run["activity"] == "waiting"}
+    queue = lease.LeaseManager(home).directory / lease.QUEUE_FOLDER
+    for ticket in queue.glob("*/*.ticket") if queue.is_dir() else []:
+        document = _read(ticket)
+        if document is not None:
+            sessions.add(document.get("session"))
+    return len(sessions)
+
+
+def lease_sessions(held: list[dict]) -> set[str]:
+    """The sessions that hold a lease now."""
+    return {entry["session"] for entry in held if entry.get("state") == "held" and entry.get("session")}
 
 
 # -- jobs -----------------------------------------------------------------------------------------------------------------------
@@ -226,10 +249,15 @@ def _job_items(entries: list[Path], now: datetime, details: bool = False) -> lis
 # -- Unity Editors, memory, disk --------------------------------------------------------------------------------------------------
 
 
-def unity_editors(probe: unityguard.Probe) -> dict:
+def unity_editors(probe: unityguard.Probe, holder_pids: Callable[[], set[int]] = set) -> dict:
+    """The Editors that run now. `outside`: those that no lease covers and that hold up every new run (`unityguard`). `holder_pids` gives the
+    processes that hold a lease; it is asked before and after the process list, so a run that starts or ends meanwhile is not taken for one."""
+    holders = holder_pids()
     processes = probe.processes()
     if processes is None:
-        return {"readable": False, "editors": []}
+        return {"readable": False, "editors": [], "outside": []}
+    blocking, _ = unityguard.blocking_editors(processes, holders | holder_pids(), probe.os_name, "")
+    outside = [{"pid": proc.pid, "project": unityguard.project_name(proc, probe.os_name), "why": why} for proc, why in blocking]
     editors = []
     for proc in processes:
         if not unityguard.is_unity_editor(proc, probe.os_name):
@@ -241,7 +269,25 @@ def unity_editors(probe: unityguard.Probe) -> dict:
             "pid": proc.pid, "ppid": proc.ppid, "project": project, "worker": "AssetImportWorker" in command or "-adb2" in command,
             "batch": "-batchmode" in command.lower(), "tests": "-runtests" in command.lower(), "command": command[:COMMAND_LIMIT]})
     editors.sort(key=lambda editor: (editor["worker"], editor["pid"]))
-    return {"readable": True, "editors": editors}
+    return {"readable": True, "editors": editors, "outside": outside}
+
+
+def held_back(home: Path, editors: dict, stats: dict) -> str | None:
+    """Why a new `unity run` would wait although a slot is free, or None: the checks it makes before it takes a slot (`unityguard`)."""
+    try:
+        settings = unityguard.load_settings(home)
+    except (ValueError, OSError, config.ConfigError):  # a setting that cannot be read: `unity run` says so itself
+        return None
+    reasons = []
+    outside = editors.get("outside") or []
+    if settings.orphan_editors and outside:
+        names = list(dict.fromkeys(item["project"] or f"pid {item['pid']}" for item in outside))
+        shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+        reasons.append(f"Unity runs outside Valtrion ({shown})")
+    free = stats.get("freeMemoryMiB")
+    if free is not None and free < settings.min_free_memory_mib:
+        reasons.append(f"only {free} MiB of memory are free, {settings.min_free_memory_mib:.0f} MiB are needed")
+    return "; ".join(reasons) or None
 
 
 MEMORY_GROUPS = 8
@@ -370,11 +416,15 @@ class Collector:
         self._cached: tuple[float, dict, dict] | None = None
         self._refreshing = False
         self._lock = threading.Lock()
+        self._reading = threading.Lock()  # one process list at a time
+
+    def _holder_pids(self) -> set[int]:
+        return {status.record.pid for status in lease.LeaseManager(self.home).list_all() if status.state == "held" and status.record is not None}
 
     def _refresh(self) -> tuple[dict, dict]:
         try:
             probe = self._probe or DashboardProbe()
-            editors = unity_editors(probe)
+            editors = unity_editors(probe, self._holder_pids)
             stats = machine(self.home, probe, editors)
             self._cached = (self._clock(), editors, stats)
             return editors, stats
@@ -386,23 +436,33 @@ class Collector:
         cached = self._cached
         if cached is not None and self._clock() - cached[0] < self._ttl:
             return cached[1], cached[2]
-        if self._background and cached is not None:
+        if self._background and cached is not None and self._clock() - cached[0] < STALE_PROCESSES_SEC:
             with self._lock:
                 start = not self._refreshing
                 self._refreshing = True
             if start:
                 threading.Thread(target=self._refresh, name="valtrion-dashboard-processes", daemon=True).start()
             return cached[1], cached[2]
-        return self._refresh()
+        with self._reading:
+            fresh = self._cached  # another request may have read it while this one waited
+            if fresh is not None and fresh is not cached and self._clock() - fresh[0] < self._ttl:
+                return fresh[1], fresh[2]
+            return self._refresh()
 
     def snapshot(self) -> dict:
         now = self._now()
         editors, stats = self._system()
         held = leases(self.home, now)
+        places = slots(self.home, held, now)
+        places["heldBack"] = held_back(self.home, editors, stats)
+        jobs_now = job_list(self.home, now)
+        runs = unityruns.overview(self.home, now, lease_sessions(held), RECENT_UNITY_RUNS)
+        for run in runs:  # like the jobs: a snapshot goes to other hosts, which need no paths of this one
+            del run["folder"], run["log"]
         return {
             "schema": SCHEMA, "host": {"id": core.local_host_id(), "os": core.local_os()}, "utc": core.format_utc(now),
-            "leases": held, "jobs": job_list(self.home, now), "unity": editors, "machine": stats, "devices": devices(self.home, held),
-            "slots": slots(self.home, held, now)}
+            "leases": held, "jobs": jobs_now, "unity": editors, "machine": stats, "devices": devices(self.home, held),
+            "unityRuns": runs, "waiting": waiting_count(self.home, jobs_now, runs), "slots": places}
 
 
 def slots(home: Path, held: list[dict], now: datetime | None = None) -> dict:
@@ -580,7 +640,7 @@ class Fleet:
         if cached is None:
             with self._lock:
                 cached = self._cache.get(entry.id)
-        if cached is None:
+        if cached is None or (stale and self._clock() - cached[0] >= max(STALE_REMOTE_SEC, self._refresh)):
             return {"id": entry.id, "os": entry.os, "ok": None, "loading": True}
         return {**cached[1], "ageSec": round(self._clock() - cached[0], 1)}
 

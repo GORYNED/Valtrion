@@ -13,7 +13,7 @@ from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
-from valtrion import cli, commands, config, constants, core, dashboard, dashboardpage, jobs, lease, remote
+from valtrion import cli, commands, config, constants, core, dashboard, dashboardpage, jobs, lease, remote, unityruns
 from valtrion.transport import CommandResult, Transport
 
 import warnings
@@ -262,6 +262,47 @@ class JobListTests(CommandCase):
         self.assertEqual({"job-running": "running", "job-waiting": "waiting", "job-lost": "lost", "job-failed": "ended"},
                          {name: job["activity"] for name, job in by_id.items()})
         self.assertAlmostEqual(42, by_id["job-waiting"]["waiting"]["waitedSec"], delta=5)
+
+    def test_unity_runs_are_listed_with_what_they_wait_for_and_how_they_ended(self):
+        waits = unityruns.Recorder(self.home, "unity-run-1", "Unity tests (EditMode)", Path("/work/MyGame"), Path("/work/e.log"))
+        waits.waiting("a free Unity Editor slot", "a Unity Editor runs outside any lease: pid 4, a batch job of project task-ab12cd", 65)
+        runs = unityruns.Recorder(self.home, "unity-run-2", "Unity tests (PlayMode)", Path("/work/OtherGame"))
+        runs.unity_started()
+        ended = unityruns.Recorder(self.home, "unity-run-3", "Unity build", Path("/work/MyGame"))
+        ended.unity_started()
+        ended.end("STALL", "no progress for 600 s; the test that ran: A.B.C (4 of 10 done)")
+        manager = lease.LeaseManager(self.home)
+        manager.acquire("unity-project:0123", "dev@mac", "unity-run-1", 300, "Unity tests (EditMode)", os.getpid(), worktree="/work/MyGame")
+        manager.acquire("unity-project:4567", "dev@mac", "pipeline-1", 300, "a build", os.getpid(), worktree="/work/ThirdGame")
+        code, out, _ = self.valtrion("job", "list")
+        self.assertEqual(constants.EXIT_PASS, code)
+        self.assertIn("1 running, 1 waiting", out)
+        for expected in (f"WAITING  {waits.id}  project MyGame  Unity tests (EditMode)  for 1 min", "it waits for a free Unity Editor slot: a Unity Editor runs outside",
+                         "log: /work/e.log" if os.name != "nt" else "log: ", f"RUNNING  {runs.id}  project OtherGame", f"STALL  {ended.id}  project MyGame", "the test that ran: A.B.C",
+                         "valtrion job cancel <id>", "unity-project:4567 (ThirdGame)  a build"):
+            self.assertIn(expected, out)
+        self.assertNotIn("unity-project:0123", out, "the lease of a listed run is not listed again")
+        _, text, _ = self.valtrion("job", "list", "--json")
+        document = json.loads(text)
+        self.assertEqual({"jobs", "leases", "unityRuns"}, set(document))
+        self.assertEqual(["ended", "running", "waiting"], sorted(run["activity"] for run in document["unityRuns"]))
+
+    def test_the_job_commands_take_the_id_of_a_unity_run(self):
+        record = unityruns.Recorder(self.home, "unity-run-1", "Unity tests (EditMode)", Path("/work/MyGame"), Path("/work/e.log"))
+        record.end(constants.CANCELLED, "stopped by `valtrion job cancel`")
+        code, out, _ = self.valtrion("job", "status", record.id)
+        self.assertEqual((constants.EXIT_PASS, "CANCELLED"), (code, json.loads(out)["status"]))
+        code, out, _ = self.valtrion("job", "watch", record.id)
+        self.assertEqual((constants.EXIT_BLOCKED, f"GDV-RESULT BLOCKED job={record.id} reason=stopped by `valtrion job cancel`"), (code, out.splitlines()[-1]))
+        code, out, _ = self.valtrion("job", "cancel", record.id)
+        self.assertEqual((constants.EXIT_PASS, "already ended"), (code, json.loads(out)["note"]))
+        code, _, err = self.valtrion("job", "tail", record.id)
+        self.assertEqual(constants.EXIT_BLOCKED, code)
+        self.assertIn("has no event log", err)
+        for action in ("status", "watch", "cancel"):
+            code, _, err = self.valtrion("job", action, "unity-20260101-000000-1")
+            self.assertEqual(constants.EXIT_BLOCKED, code, action)
+            self.assertIn("unknown run", err)
 
     def test_an_unfinished_job_is_listed_however_many_newer_ones_ended(self):
         self.add("job-running", pid=os.getpid(), events=[self.STEP])

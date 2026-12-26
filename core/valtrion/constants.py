@@ -9,6 +9,10 @@ NEEDS_PERMISSION = "NEEDS_PERMISSION"
 STALL = "STALL"
 TIMEOUT = "TIMEOUT"
 
+#: A `valtrion unity run` that somebody stopped. Not one of `STATUSES`: results, plans and jobs do not have it (a stopped job has the state
+#: `cancelled`). Its exit code is that of BLOCKED.
+CANCELLED = "CANCELLED"
+
 STATUSES = (PASS, FAIL, BLOCKED, NEEDS_PERMISSION, STALL, TIMEOUT)
 
 EVIDENCE_PHYSICAL = "physical"
@@ -33,6 +37,7 @@ _EXIT_CODE_BY_STATUS = {
     NEEDS_PERMISSION: EXIT_BLOCKED,
     STALL: EXIT_STALL,
     TIMEOUT: EXIT_STALL,
+    CANCELLED: EXIT_BLOCKED,
 }
 
 # A comparison verdict maps to the same codes: only a regression is a failure.

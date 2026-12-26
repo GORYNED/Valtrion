@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from valtrion import core, dashboard, dashboardcmd, dashboardpage, dashboardserver, lease, unityguard
+from valtrion import core, dashboard, dashboardcmd, dashboardpage, dashboardserver, lease, unityguard, unityruns
 
 
 class FakeProbe(unityguard.Probe):
@@ -64,7 +64,10 @@ class SnapshotTests(HomeCase):
         self.assertEqual(dashboard.SCHEMA, snapshot["schema"])
         self.assertEqual([], snapshot["leases"])
         self.assertEqual([], snapshot["jobs"])
-        self.assertEqual({"readable": True, "editors": []}, snapshot["unity"])
+        self.assertEqual({"readable": True, "editors": [], "outside": []}, snapshot["unity"])
+        self.assertEqual([], snapshot["unityRuns"])
+        self.assertEqual(0, snapshot["waiting"])
+        self.assertIsNone(snapshot["slots"]["heldBack"])
 
     def test_a_held_lease_is_listed_with_its_holder(self) -> None:
         manager = lease.LeaseManager(self.home)
@@ -106,7 +109,7 @@ class SnapshotTests(HomeCase):
         self.assertTrue(worker["worker"])
 
     def test_an_unreadable_process_list_is_said_so(self) -> None:
-        self.assertEqual({"readable": False, "editors": []}, dashboard.unity_editors(FakeProbe(None)))
+        self.assertEqual({"readable": False, "editors": [], "outside": []}, dashboard.unity_editors(FakeProbe(None)))
 
     def test_the_process_list_is_not_taken_at_every_snapshot(self) -> None:
         probe = FakeProbe([])
@@ -119,6 +122,61 @@ class SnapshotTests(HomeCase):
             next(ticks)
         collector.snapshot()
         self.assertEqual(2, probe.calls)
+
+
+class HeldBackTests(HomeCase):
+    """A free slot that a new run could not take now is not shown as simply free."""
+    BATCH = '-batchmode -projectPath "C:\\work\\MyGame" -runTests'
+
+    def held_back(self, processes, free=4096.0):
+        return dashboard.Collector(self.home, FakeProbe(processes, free)).snapshot()["slots"]["heldBack"]
+
+    def test_unity_work_outside_the_leases_holds_the_slots_back_and_is_named(self) -> None:
+        self.assertEqual("Unity runs outside Valtrion (MyGame)", self.held_back([editor(4000001, self.BATCH)]))
+
+    def test_an_editor_below_a_lease_holder_does_not(self) -> None:
+        lease.LeaseManager(self.home).acquire("unity-editor:slot1", "me@host", "unity-run-1", 300, "tests", os.getpid())
+        inside = unityguard.Proc(4000001, os.getpid(), EDITOR, f'"{EDITOR}" {self.BATCH}')
+        own = unityguard.Proc(os.getpid(), 1, r"C:\Python\python.exe", "python -m valtrion unity run")
+        self.assertIsNone(self.held_back([own, inside]))
+
+    def test_a_run_that_starts_while_the_processes_are_read_does_not(self) -> None:
+        holders = iter([set(), {4000001}])
+        self.assertEqual([], dashboard.unity_editors(FakeProbe([editor(4000001, self.BATCH)]), lambda: next(holders))["outside"])
+
+    def test_an_open_editor_of_another_project_does_not(self) -> None:
+        project = self.home / "MyGame"
+        (project / "ProjectSettings").mkdir(parents=True)
+        with mock.patch.object(unityguard.os.path, "isabs", return_value=True):
+            self.assertIsNone(self.held_back([editor(4000001, f'-projectPath "{project}"')]))
+
+    def test_too_little_memory_does(self) -> None:
+        self.assertEqual("only 900 MiB of memory are free, 2048 MiB are needed", self.held_back([], 900.0))
+
+    def test_checks_that_are_off_hold_nothing_back(self) -> None:
+        (self.home / "host.json").write_text(json.dumps({"unityGuard": {"orphanEditors": False, "minFreeMemoryMiB": 0}}), encoding="utf-8")
+        self.assertIsNone(self.held_back([editor(4000001, self.BATCH)], 100.0))
+
+
+class UnityRunsInTheSnapshotTests(HomeCase):
+    def test_a_run_that_stands_in_no_line_is_counted_and_one_in_a_line_only_once(self) -> None:
+        record = unityruns.Recorder(self.home, "unity-run-1", "Unity tests (EditMode)", Path("/work/MyGame"), Path("/work/e.log"))
+        record.waiting("a free Unity Editor slot", "a Unity Editor runs outside any lease: pid 4", 12)
+        collector = dashboard.Collector(self.home, FakeProbe([]))
+        snapshot = collector.snapshot()
+        self.assertEqual(1, snapshot["waiting"])
+        run = snapshot["unityRuns"][0]
+        self.assertEqual(("MyGame", "waiting"), (run["project"], run["activity"]))
+        self.assertFalse({"log", "folder"} & set(run), "paths of this machine are not sent to other hosts")
+        manager = lease.LeaseManager(self.home)
+        for session in ("unity-run-1", "other"):
+            manager._enqueue("unity-editor", "me@host", session, os.getpid(), 300)  # noqa: SLF001
+        self.assertEqual(2, collector.snapshot()["waiting"])
+
+    def test_ended_runs_stay_in_the_picture(self) -> None:
+        unityruns.Recorder(self.home, "unity-run-1", "Unity tests (PlayMode)", Path("/work/MyGame")).end("STALL", "no progress for 600 s")
+        run = dashboard.Collector(self.home, FakeProbe([])).snapshot()["unityRuns"][0]
+        self.assertEqual(("ended", "STALL", "no progress for 600 s"), (run["activity"], run["status"], run["reason"]))
 
 
 class DeviceTests(HomeCase):
@@ -430,6 +488,29 @@ class FleetTests(HomeCase):
         self.assertEqual(2, len(calls))
         self.assertEqual(0.0, document["remotes"][0]["ageSec"])
 
+    def test_an_answer_from_before_an_idle_time_is_not_shown_as_the_present(self) -> None:
+        import threading
+
+        now, block = [0.0], threading.Event()
+        answers = iter([None, block])
+        self.addCleanup(block.set)
+
+        def fetch(entry):
+            wait = next(answers)
+            if wait is not None:
+                wait.wait(10)
+            return {"id": entry.id, "os": entry.os, "ok": True}
+
+        fleet = self.fleet(fetch, clock=lambda: now[0], background=True)
+        for _ in range(100):
+            if fleet.snapshot()["remotes"][0].get("ok"):
+                break
+            time.sleep(0.02)
+        now[0] = 60.0
+        self.assertEqual(60.0, fleet.snapshot()["remotes"][0]["ageSec"])
+        now[0] = 3600.0
+        self.assertTrue(fleet.snapshot()["remotes"][0]["loading"])
+
     def test_a_host_that_fails_does_not_break_the_page(self) -> None:
         def broken(entry):
             raise RuntimeError("boom")
@@ -485,6 +566,14 @@ class BackgroundTests(HomeCase):
                 break
             time.sleep(0.05)
         self.assertGreaterEqual(probe.calls, 2)
+
+    def test_after_an_idle_time_the_process_list_is_read_before_the_answer(self) -> None:
+        now, probe = [0.0], FakeProbe([])
+        collector = dashboard.Collector(self.home, probe, clock=lambda: now[0], background=True)
+        collector.snapshot()
+        probe._processes = [editor(10, "-batchmode")]
+        now[0] = 3600.0
+        self.assertEqual([10], [item["pid"] for item in collector.snapshot()["unity"]["editors"]])
 
 
 class ServerTests(HomeCase):

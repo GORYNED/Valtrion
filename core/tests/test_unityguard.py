@@ -318,7 +318,8 @@ class ProjectTests(unittest.TestCase):
                           f"-batchmode -projectPath {self.other} -executeMethod Build.Run -quit",
                           f"-batchmode -projectPath {self.other} -RUNTESTS"):
             reason, _ = self.check([self.editor(arguments)])
-            self.assertIn("a batch job", reason or "", arguments)
+            self.assertIn(f"a batch job of project {self.other.name}", reason or "", arguments)
+            self.assertNotIn("stop it", reason, "it may be the running job of somebody else")
 
     def test_an_editor_whose_project_cannot_be_read_blocks(self):
         missing = self.base / "gone"

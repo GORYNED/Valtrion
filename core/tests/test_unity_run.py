@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from valtrion import cli, commands, config, constants, core, lease, remote, supervise, unityguard, unityrun  # noqa: F401  (cli first: it registers the commands)
+from valtrion import cli, commands, config, constants, core, lease, remote, supervise, unityguard, unityrun, unityruns  # noqa: F401  (cli first: it registers the commands)
 from valtrion.transport import CommandResult, Transport
 
 from .test_host import HostTestCase, run as run_cli
@@ -251,17 +251,17 @@ class LeaseTests(UnityRunTestCase):
                 self.unity()
         self.assertNoLeases()
 
-    def test_the_leases_are_released_and_the_run_is_blocked_on_ctrl_c_and_on_a_termination_signal(self):
+    def test_the_leases_are_released_and_the_run_is_cancelled_on_ctrl_c_and_on_a_termination_signal(self):
         for error in (KeyboardInterrupt(), unityrun.Interrupted("signal 15")):
             with mock.patch.object(supervise, "supervise", side_effect=error):
                 code, lines, _ = self.unity()
-            self.assertEqual((constants.EXIT_BLOCKED, "STATUS BLOCKED"), (code, lines[-1]))
+            self.assertEqual((constants.EXIT_BLOCKED, "STATUS CANCELLED"), (code, lines[-1]))
             self.assertNoLeases()
 
     def test_an_interrupt_while_waiting_for_the_slot_gives_the_project_back(self):
         with mock.patch.object(lease.LeaseManager, "acquire_slot", side_effect=KeyboardInterrupt()):
             code, lines, _ = self.unity(lease_wait_sec=5)
-        self.assertEqual("STATUS BLOCKED", lines[-1])
+        self.assertEqual("STATUS CANCELLED", lines[-1])
         self.assertNoLeases()
 
     def test_a_lost_lease_kills_unity_and_is_blocked(self):
@@ -291,6 +291,154 @@ class LeaseTests(UnityRunTestCase):
         self.assertFalse(core.process_alive(pid))
 
 
+class RunRecordTests(UnityRunTestCase):
+    """What `job list` and the dashboard know of a run."""
+    BATCH_EDITOR = unityguard.Proc(4242, 1, "/Applications/Unity/Hub/Editor/6000.6.7f1/Unity.app/Contents/MacOS/Unity",
+                                   "/Applications/Unity/Hub/Editor/6000.6.7f1/Unity.app/Contents/MacOS/Unity -projectPath /work/task-ab12cd -runTests")
+
+    def runs(self):
+        held = {status.record.session for status in self.manager.list_all() if status.record}
+        return unityruns.overview(self.home, core.now(), held, 10)
+
+    def when(self, condition, action):
+        """Do `action` in a thread as soon as `condition` gives something."""
+        def work():
+            for _ in range(200):
+                found = condition()
+                if found:
+                    action(found)
+                    return
+                time.sleep(0.05)
+        thread = threading.Thread(target=work)
+        thread.start()
+        self.addCleanup(thread.join)
+        return thread
+
+    def test_the_result_stays_after_the_run(self):
+        self.unity("--exit", "2")
+        run = self.runs()[0]
+        self.assertEqual(("ended", "FAIL", "Proj", str(self.logs / "Editor.log")), (run["activity"], run["status"], run["project"], run["log"]))
+        self.assertIsNotNone(run["unitySec"])
+
+    def test_the_run_says_its_id_and_the_absolute_path_of_a_relative_log(self):
+        cwd = os.getcwd()
+        os.chdir(self.base)
+        self.addCleanup(os.chdir, cwd)
+        _, _, err = self.unity("-logFile", "here.log", log=None)
+        run = self.runs()[0]
+        self.assertIn(f"run {run['id']}: project Proj, log {Path.cwd() / 'here.log'}", err)
+
+    def test_a_wait_for_unity_outside_the_leases_is_explained_and_shown_as_waiting(self):
+        probe, seen = FakeProbe([self.BATCH_EDITOR]), []
+
+        def look(found):
+            seen.extend(found)
+            probe.process_list = []
+
+        self.when(lambda: [run for run in self.runs() if run["activity"] == "waiting"], look)
+        code, lines, err = self.unity(probe=probe, lease_wait_sec=20, timeout_sec=900)
+        self.assertEqual("STATUS PASS", lines[-1])
+        self.assertEqual("a free Unity Editor slot", seen[0]["waiting"]["resource"])
+        self.assertIn("project task-ab12cd", seen[0]["waiting"]["holder"])
+        self.assertIn("Unity has not started yet, and --timeout-sec counts only from its start", err)
+        self.assertIn(f"valtrion job cancel {seen[0]['id']}", err)
+        self.assertEqual(1, err.count("waiting for a free Unity Editor slot"))
+
+    def test_a_hang_names_the_test_that_ran_in_the_reason_and_in_the_record(self):
+        code, lines, _ = self.unity("-runTests", "--dump", str(self.base / "dump"), "--progress-report", "--sleep", "60", stall_sec=1.0)
+        self.assertEqual((constants.EXIT_STALL, "STATUS STALL"), (code, lines[-1]))
+        self.assertIn("the test that ran: A.B.C (4 of 10 done)", lines[-2])
+        run = self.runs()[0]
+        self.assertEqual(("STALL", "A.B.C", 4), (run["status"], run["tests"]["current"], run["tests"]["done"]))
+
+    def test_job_cancel_stops_unity_and_names_the_test_that_ran(self):
+        answers = []
+        self.when(lambda: [run for run in self.runs() if run["activity"] == "running" and run["progress"]],
+                  lambda found: answers.append(unityruns.stop(found[0]["id"], self.home)))
+        started = time.monotonic()
+        code, lines, _ = self.unity("-runTests", "--dump", str(self.base / "dump"), "--progress-report", "--sleep", "60")
+        self.assertLess(time.monotonic() - started, 30)
+        self.assertEqual((constants.EXIT_BLOCKED, "STATUS CANCELLED"), (code, lines[-1]))
+        self.assertIn("stopped by `valtrion job cancel`; Unity was stopped and the leases released; the test that ran: A.B.C", lines[-2])
+        for _ in range(100):
+            if answers:
+                break
+            time.sleep(0.05)
+        self.assertEqual(("cancelled", True), (answers[0][0]["state"], answers[0][1]))
+        self.assertNoLeases()
+
+    def test_a_run_that_only_waited_does_not_say_that_unity_was_stopped(self):
+        self.when(lambda: [run for run in self.runs() if run["activity"] == "waiting"],
+                  lambda found: unityruns.stop(found[0]["id"], self.home))
+        code, lines, _ = self.unity(probe=FakeProbe([self.BATCH_EDITOR]), lease_wait_sec=20)
+        self.assertEqual((constants.EXIT_BLOCKED, "STATUS CANCELLED"), (code, lines[-1]))
+        self.assertIn("Unity had not started, the leases were released", lines[-2])
+        self.assertNotIn("was stopped", lines[-2])
+        self.assertNoLeases()
+
+    def test_an_error_in_the_run_ends_the_record_too(self):
+        with mock.patch.object(supervise, "supervise", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                self.unity()
+        run = self.runs()[0]
+        self.assertEqual(("ended", "BLOCKED", "valtrion failed (RuntimeError)"), (run["activity"], run["status"], run["reason"]))
+
+    def test_a_record_that_cannot_be_written_does_not_change_the_run(self):
+        (self.home / "unity-runs").write_text("in the way", encoding="utf-8")
+        code, lines, _ = self.unity()
+        self.assertEqual((constants.EXIT_PASS, "STATUS PASS"), (code, lines[-1]))
+
+
+class TestSceneTests(UnityRunTestCase):
+    SCENE = "InitTestScene0a1b2c3d-1111-2222-3333-444455556666.unity"  # what the fake Unity leaves
+
+    def setUp(self):
+        super().setUp()
+        self.assets = self.project / "Assets"
+        self.assets.mkdir()
+
+    def names(self):
+        return sorted(path.name for path in self.assets.iterdir())
+
+    def test_a_hang_leaves_no_scene_and_the_files_of_the_user_stay(self):
+        mine = ["InitTestScene11111111-1111-2222-3333-444455556666.unity", "InitTestSceneOfMine.unity", "Level.unity"]
+        for name in mine:
+            (self.assets / name).write_text("mine", encoding="utf-8")
+        code, lines, err = self.unity("-runTests", "--init-scene", "--sleep", "60", stall_sec=1.0)
+        self.assertEqual("STATUS STALL", lines[-1])
+        self.assertEqual(mine, self.names())
+        self.assertIn(self.SCENE, err)
+
+    def test_an_interrupt_leaves_no_scene(self):
+        def interrupted(*_, **__):
+            (self.assets / self.SCENE).write_text("x", encoding="utf-8")
+            raise unityrun.Interrupted("signal 15")
+
+        with mock.patch.object(supervise, "supervise", side_effect=interrupted):
+            self.unity("-runTests")
+        self.assertEqual([], self.names())
+
+    def test_a_scene_stays_when_the_project_lease_was_lost(self):
+        keepers, real = [], lease.LeaseKeeper
+
+        def keeper(*args, **options):
+            keepers.append(real(*args, **options))
+            return keepers[-1]
+
+        def lost(*_, **__):
+            (self.assets / self.SCENE).write_text("maybe of another run", encoding="utf-8")
+            keepers[0].lost.append(lease.unity_project_resource(self.project))
+            raise unityrun.Interrupted("signal 15")
+
+        with mock.patch.object(supervise, "supervise", side_effect=lost), mock.patch.object(lease, "LeaseKeeper", side_effect=keeper):
+            self.unity("-runTests")
+        self.assertEqual([self.SCENE], self.names())
+
+    def test_a_run_that_is_no_test_run_touches_nothing(self):
+        self.unity("--init-scene")
+        self.assertEqual([self.SCENE, self.SCENE + ".meta"], self.names())
+
+
 class CleanupTests(UnityRunTestCase):
     def test_an_interrupt_right_after_a_lease_was_created_does_not_leak_it(self):
         real = lease.LeaseManager.acquire
@@ -301,7 +449,7 @@ class CleanupTests(UnityRunTestCase):
 
         with mock.patch.object(lease.LeaseManager, "acquire", acquire_then_interrupt):
             code, lines, _ = self.unity()
-        self.assertEqual("STATUS BLOCKED", lines[-1])
+        self.assertEqual("STATUS CANCELLED", lines[-1])
         self.assertNoLeases()
 
     def test_the_leases_are_given_back_through_the_keeper_under_its_lock(self):
@@ -417,7 +565,7 @@ class SubprocessTests(unittest.TestCase):
         self.fail(f"process {pid} is still alive")
 
     @unittest.skipIf(os.name == "nt", "POSIX signals")
-    def test_sigterm_stops_the_whole_tree_releases_the_leases_and_ends_blocked(self):
+    def test_sigterm_stops_the_whole_tree_releases_the_leases_and_ends_cancelled(self):
         import signal
 
         pid = self.start()
@@ -425,7 +573,7 @@ class SubprocessTests(unittest.TestCase):
         self.process.send_signal(signal.SIGTERM)
         out, _ = self.process.communicate(timeout=60)
         self.assertEqual(constants.EXIT_BLOCKED, self.process.returncode)
-        self.assertEqual("STATUS BLOCKED", out.decode().splitlines()[-1])
+        self.assertEqual("STATUS CANCELLED", out.decode().splitlines()[-1])
         self.assertGone(pid)
         self.assertEqual([], self.leases())
 
@@ -439,7 +587,7 @@ class SubprocessTests(unittest.TestCase):
         self.process.wait(timeout=60)  # not communicate(): after the manual close it would flush the closed stdin (ValueError on 3.12)
         out = self.process.stdout.read()
         self.assertEqual(constants.EXIT_BLOCKED, self.process.returncode)
-        self.assertEqual("STATUS BLOCKED", out.decode().splitlines()[-1])
+        self.assertEqual("STATUS CANCELLED", out.decode().splitlines()[-1])
         self.assertGone(pid)
         self.assertEqual([], self.leases())
 

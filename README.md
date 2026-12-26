@@ -93,7 +93,7 @@ valtrion dashboard
 `job list` prints the jobs that are running or waiting now, in every project and session, and the ones that ended last. With `dashboard` a page opens (and, on Windows, an icon appears in the tray) that shows what is happening right now: which Unity runs and devices are busy, how far the tests have come, how much memory and disk are left, and who is waiting. It only shows; it changes nothing. [More](docs/cli.md#dashboard).
 
 <p align="center">
-  <img src="docs/images/dashboard-overview.png" alt="The Valtrion dashboard during two Unity test runs: both Editor slots busy, two Android devices free, memory use and a progress bar for each running run." width="100%">
+  <img src="docs/images/dashboard-overview.png" alt="The Valtrion dashboard during a Unity test run: one of two Editor slots busy with a progress bar and the test that runs now, one Android phone free, memory and disk." width="100%">
 </p>
 
 ## Update

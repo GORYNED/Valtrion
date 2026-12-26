@@ -24,7 +24,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
-from .. import config, constants, core, doctor, lease, supervise, unityguard
+from .. import config, constants, core, doctor, lease, supervise, testscenes, unityguard
 from ..adapter import Capabilities, DeviceHealth, DeviceInfo, PlatformAdapter, StepOutcome
 from ..project import profiles_file
 from . import register
@@ -120,6 +120,7 @@ class EditorAdapter(PlatformAdapter):
         self._finalized = False
         self._forced_exit: str | None = None
         self._owner = ""
+        self._scenes_before: frozenset[str] | None = None  # see `testscenes`; None: nothing may be removed
         self._notes: list[str] = []  # what the result must admit about the lease (see `_enforce_leases`)
 
     def use_project(self, project: Path) -> None:
@@ -256,6 +257,7 @@ class EditorAdapter(PlatformAdapter):
         log.parent.mkdir(parents=True, exist_ok=True)
         self._close_log()  # the log of an earlier launch that was never terminated
         self._log_handle = open(log, "ab")
+        self._scenes_before = testscenes.present(self._project) if self._project is not None else None
         try:
             self._process, self._tree = self._spawn(argv, str(runner.parent), environment, self._log_handle)
         except OSError as error:
@@ -339,6 +341,7 @@ class EditorAdapter(PlatformAdapter):
             return
         manager, owner, pid = self._leases, self._owner, os.getpid()
         lost, failed = list(keeper.lost), []
+        self._scenes_before = None  # another run may have worked in the project meanwhile: remove nothing from it
         for resource in lost:  # only what was lost: the leases still held are never given up and taken again
             if resource.startswith(lease.UNITY_EDITOR_RESOURCE + ":slot"):
                 try:
@@ -482,6 +485,9 @@ class EditorAdapter(PlatformAdapter):
         if not stopped:
             return StepOutcome(constants.FAIL, "Unity processes are still alive after the process tree was killed; "
                                "the unity-editor slot stays held until they are gone")
+        if self._project is not None and self._keeper is not None and not self._keeper.lost:
+            testscenes.remove_new(self._project, self._scenes_before)  # an Editor that was killed leaves the scene of its tests
+        self._scenes_before = None
         self._release_slot()
         self._discard_stage()
         self._process, self._runner_out = None, None

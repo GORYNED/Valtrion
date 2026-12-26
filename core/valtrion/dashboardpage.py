@@ -79,12 +79,12 @@ h3{font:500 12px/1 var(--body);text-transform:uppercase;letter-spacing:.07em;col
 .legend .num{color:var(--muted);font-variant-numeric:tabular-nums}
 table{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 th,td{text-align:left;padding:9px 14px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top;overflow-wrap:anywhere}
-th{color:var(--muted);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.05em;background:var(--surface-2)}
+th{white-space:nowrap;color:var(--muted);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.05em;background:var(--surface-2)}
 tr:last-child td{border-bottom:0}
 .status{font-weight:600;font-size:12px;border-radius:6px;padding:2px 8px;background:#0c1a2c;white-space:nowrap;display:inline-block}
 .status.PASS{color:var(--teal)}.status.FAIL,.status.TIMEOUT,.status.STALL,.status.offline{color:var(--red)}
 .status.BLOCKED,.status.NEEDS_PERMISSION{color:var(--amber)}
-.status.held,.status.running,.status.busy{color:var(--blue)}.status.free,.status.lost,.status.starting{color:var(--muted)}.status.stale,.status.waiting{color:var(--amber)}
+.status.held,.status.running,.status.busy{color:var(--blue)}.status.free,.status.lost,.status.starting,.status.CANCELLED,.status.ended{color:var(--muted)}.status.stale,.status.waiting{color:var(--amber)}
 .empty{color:var(--muted);padding:10px 2px}
 footer{color:var(--muted);font-size:12px;text-align:center;padding:10px}
 """
@@ -141,7 +141,12 @@ function slotCard(title, state, head) {
   const h = el('div', 'head'); h.append(el('span', '', head), status(state === 'active' ? 'busy' : state === 'off' ? 'offline' : 'free')); c.append(h);
   c.append(el('div', 'title', title)); return c;
 }
-function editorSlot(s, total) {
+function editorSlot(s, total, heldBack) {
+  if (s.state !== 'held' && heldBack) {
+    const c = el('div', 'card waiting'), h = el('div', 'head');
+    h.append(el('span', '', `Unity Editor · slot ${s.slot} of ${total}`), el('span', 'status waiting', 'held back'));
+    c.append(h, el('div', 'title', 'Not in use, but a new run waits'), el('div', 'sub', short(heldBack, 200)), emptyBar()); return c;
+  }
   if (s.state !== 'held') { const c = slotCard('Free', 'free', `Unity Editor · slot ${s.slot} of ${total}`); c.append(emptyBar()); return c; }
   const c = slotCard(s.purpose || 'unity run', 'active', `Unity Editor · slot ${s.slot} of ${total}`);
   const p = s.progress && s.progress.total > 0 ? s.progress : null, chip = sessionChip(s.worktree);
@@ -175,6 +180,30 @@ function waitingCard(j) {
   c.append(emptyBar());
   const m = el('div', 'meta'); m.append(el('span', '', w.waitedSec == null ? '' : `waiting ${dur(w.waitedSec)}`), el('span', '', `created ${dur(j.ageSec)} ago`)); c.append(m);
   return c;
+}
+// `valtrion unity run`s. Hosts with an older Valtrion send none. One that runs is shown in its slot.
+const runsOf = (s) => s.unityRuns || [], waitingRuns = (s) => runsOf(s).filter((r) => r.activity === 'waiting' && r.waiting);
+const waitingTotal = (s) => s.waiting != null ? s.waiting : s.leases.reduce((n, l) => n + (l.waiting || 0), 0);
+const heldBackOf = (s) => (s.slots && s.slots.heldBack) || null;
+function waitingRunCard(r) {
+  const c = el('div', 'card waiting'), w = r.waiting;
+  const h = el('div', 'head'); h.append(el('span', '', `${r.project || 'Unity'} · unity run`), status('waiting')); c.append(h);
+  c.append(el('div', 'title', `Waits for ${w.resource}`));
+  const chip = sessionChip(r.worktree); if (chip) c.append(chip);
+  c.append(el('div', 'sub', `${r.title} · ${r.id}`));
+  if (w.holder) c.append(el('div', 'sub', short(w.holder, 160)));
+  c.append(emptyBar());
+  const m = el('div', 'meta'); m.append(el('span', '', `waiting ${dur(w.waitedSec)}`), el('span', '', 'Unity has not started')); c.append(m);
+  return c;
+}
+function runsTable(runs) {
+  if (!runs.length) return el('div', 'empty', 'No Unity run is recorded.');
+  return table(['Run', 'Project', 'Status', 'Started', 'Unity ran', 'Result'], runs.map((r) => {
+    const t = r.progress || r.tests, ended = r.activity === 'ended';
+    const text = [ended ? r.reason : r.activity === 'lost' ? 'its process is gone' : r.waiting ? `waits for ${r.waiting.resource}` : '', t && t.total && !(r.reason || '').includes('the test that ran') ? testsText(t) : ''].filter(Boolean).join(' · ');
+    const cell = el('span', '', short(text, 160)); cell.title = text;
+    return [r.title, r.project, status(ended ? (r.status || 'ended') : r.activity), dur(r.ageSec) + ' ago', r.unitySec == null ? '' : dur(r.unitySec), cell];
+  }));
 }
 function withWaiting(running, waiting, none) {
   const parts = [], grid = (cards) => { const g = el('div', 'grid'); cards.forEach((c) => g.append(c)); return g; };
@@ -239,12 +268,12 @@ function renderView(s, h) {
   const slots = slotsOf(s);
   const total = slots.capacity || slots.unityEditor.length, busy = slots.unityEditor.filter((x) => x.state === 'held').length;
   const devs = (s.devices || []).filter((d) => d.exclusive), devBusy = devs.filter((d) => d.busy).length;
-  const active = s.jobs.filter(isRunning), waiting = s.leases.reduce((n, l) => n + (l.waiting || 0), 0);
+  const active = s.jobs.filter(isRunning), waiting = waitingTotal(s), heldBack = heldBackOf(s);
   const editors = s.unity.editors.filter((e) => !e.worker), workers = s.unity.editors.length - editors.length;
   const mach = s.machine, mem = mach.memory, free = mach.freeMemoryMiB, low = free != null && free < 2048;
   const diskUsed = mach.diskTotalGiB ? 1 - mach.diskFreeGiB / mach.diskTotalGiB : null;
   fill($('tiles'), [
-    tile('Unity slots', `${total - busy}`, `${busy} busy`, total > 0 && busy === total, 'Free places for a Unity Editor on this host (it allows a fixed number at once). Click to see them.', `free of ${total}`, '#sec-slots', total ? busy / total : 0),
+    tile('Unity slots', `${total - busy}`, heldBack && busy < total ? `${busy} busy · a new run waits` : `${busy} busy`, total > 0 && (busy === total || !!heldBack), (heldBack ? heldBack + '. ' : '') + 'Free places for a Unity Editor on this host (it allows a fixed number at once). Click to see them.', `free of ${total}`, '#sec-slots', total ? busy / total : 0),
     tile('Device slots', `${devs.length - devBusy}`, devs.length ? `${devBusy} busy` : 'no devices registered', false, 'Free phones, tablets and emulators: each takes one run at a time. Click to see them.', `free of ${devs.length}`, '#sec-slots', devs.length ? devBusy / devs.length : 0),
     tile('Jobs running', active.length, 'background pipelines', false, 'Detached jobs started with `valtrion pipeline` or `job start`, such as device tests. Click to see them.', null, '#sec-jobs-running'),
     tile('Waiting in line', waiting, waiting ? 'runs waiting for a slot, project or device' : 'no run is waiting', waiting > 0, 'Runs that asked for a slot, a Unity project or a device that somebody else holds. Click to see the leases.', null, '#sec-leases'),
@@ -255,7 +284,9 @@ function renderView(s, h) {
 
   $('slots-count').textContent = `${busy + devBusy} busy of ${total + devs.length}`;
   const cards = [el('h3', '', `Unity Editor · ${total} slot${total === 1 ? '' : 's'}`), el('div', 'grid')];
-  slots.unityEditor.forEach((x) => cards[1].append(editorSlot(x, total)));
+  slots.unityEditor.forEach((x) => cards[1].append(editorSlot(x, total, heldBack)));
+  const inLine = waitingRuns(s);
+  if (inLine.length) { const g = el('div', 'grid'); inLine.forEach((r) => g.append(waitingRunCard(r))); cards.push(el('h3', '', `Unity runs waiting, not running yet · ${inLine.length}`), g); }
   if (devs.length) { const dh = el('h3', '', 'Devices · one slot each'); cards.push(dh); const g = el('div', 'grid'); devs.forEach((d) => g.append(deviceSlot(d))); cards.push(g); }
   fill($('slots'), cards);
 
@@ -267,6 +298,9 @@ function renderView(s, h) {
   fill($('leases'), [table(['Resource', 'State', 'Held by', 'Purpose', 'Held for', 'Waiting'], s.leases.map((l) => [l.resource, status(l.state), l.owner ? `${l.owner} (pid ${l.pid})` : '', short(l.purpose || baseName(l.worktree), 90), dur(l.heldSec), l.waiting || '']))]);
   $('unity-count').textContent = editors.length + (workers ? ` + ${workers} workers` : '');
   fill($('unity'), [s.unity.readable ? (editors.length ? table(['PID', 'Project', 'Mode'], editors.map((e) => [e.pid, short(baseName(e.project) || e.project, 60), [e.batch ? 'batch' : 'interactive', e.tests ? 'tests' : ''].filter(Boolean).join(' · ')])) : el('div', 'empty', 'No Unity Editor is running.')) : el('div', 'empty', 'The process list could not be read.')]);
+  const runs = runsOf(s);
+  $('unity-runs-count').textContent = runs.length || '';
+  fill($('unity-runs'), [runsTable(runs)]);
   $('jobs-count').textContent = s.jobs.length;
   fill($('jobs'), [table(['Job', 'Project', 'Status', 'Started', 'Reason'], s.jobs.map((j) => [short(j.id, 56), j.project, status(jobState(j)), j.ageSec == null ? '' : dur(j.ageSec) + ' ago', short(j.reason, 80)]))]);
 }
@@ -274,7 +308,7 @@ function hostStats(s) {
   const slots = slotsOf(s), devs = (s.devices || []).filter((d) => d.exclusive), jobs = {};
   s.jobs.forEach((j) => { const k = jobState(j) || 'unknown'; jobs[k] = (jobs[k] || 0) + 1; });
   return { total: slots.capacity || slots.unityEditor.length, busy: slots.unityEditor.filter((x) => x.state === 'held').length, devTotal: devs.length, devBusy: devs.filter((d) => d.busy).length,
-    active: s.jobs.filter(isRunning).length, waiting: s.leases.reduce((n, l) => n + (l.waiting || 0), 0), jobs, slots, devs };
+    active: s.jobs.filter(isRunning).length, waiting: waitingTotal(s), heldBack: heldBackOf(s), jobs, slots, devs };
 }
 const OUTCOME = { running: '#00c4ff', waiting: '#f5b84c', PASS: '#00e2ca', FAIL: '#ff6b6b', TIMEOUT: '#ff6b6b', STALL: '#ff6b6b', BLOCKED: '#f5b84c', NEEDS_PERMISSION: '#f5b84c' };
 function tagged(card, name) { card.insertBefore(el('div', 'hosttag', name), card.children[1]); return card; }
@@ -295,6 +329,7 @@ function renderAll(list) {
     st.devs.filter((d) => d.busy).forEach((d) => cards.push(tagged(deviceSlot(d), h.name)));
     s.jobs.filter(isRunning).forEach((j) => cards.push(tagged(jobCard(j), h.name)));
     s.jobs.filter(isWaiting).forEach((j) => inLine.push(tagged(waitingCard(j), h.name)));
+    waitingRuns(s).forEach((r) => inLine.push(tagged(waitingRunCard(r), h.name)));
   });
   $('all-running-count').textContent = cards.length || '';
   fill($('all-running'), withWaiting(cards, inLine, 'Nothing is running on any host.'));
@@ -302,7 +337,7 @@ function renderAll(list) {
   const rows = list.map((h) => {
     if (!h.snap) return [h.name, h.os || '', el('span', 'sub', h.loading ? 'asking…' : (h.legacy ? h.note : (h.error ? `no answer: ${h.error}` : 'no data'))), '', '', '', '', ''];
     const st = hostStats(h.snap), j = st.jobs, bad = (j.FAIL || 0) + (j.TIMEOUT || 0) + (j.STALL || 0);
-    return [h.name, h.os || '', `${st.busy} of ${st.total}`, `${st.devBusy} of ${st.devTotal}`, st.active, st.waiting || '', j.PASS || 0, bad || ''];
+    return [h.name, h.os || '', `${st.busy} of ${st.total}` + (st.heldBack && st.busy < st.total ? ' · a new run waits' : ''), `${st.devBusy} of ${st.devTotal}`, st.active, st.waiting || '', j.PASS || 0, bad || ''];
   });
   const totals = {};
   ok.forEach((x) => Object.keys(x.st.jobs).forEach((k) => { totals[k] = (totals[k] || 0) + x.st.jobs[k]; }));
@@ -349,8 +384,8 @@ function renderHosts(list) {
 function renderMessage(h) {
   const text = h.loading ? `Asking ${h.name}…` : (h.legacy ? h.note : (h.error ? `${h.name} did not answer: ${h.error}` : 'No data.'));
   fill($('host-info'), []);
-  ['tiles', 'slots', 'jobs-running', 'memory', 'leases', 'unity', 'jobs'].forEach((id) => fill($(id), []));
-  ['slots-count', 'jobs-running-count', 'lease-count', 'unity-count', 'jobs-count'].forEach((id) => { $(id).textContent = ''; });
+  ['tiles', 'slots', 'jobs-running', 'memory', 'leases', 'unity', 'unity-runs', 'jobs'].forEach((id) => fill($(id), []));
+  ['slots-count', 'jobs-running-count', 'lease-count', 'unity-count', 'unity-runs-count', 'jobs-count'].forEach((id) => { $(id).textContent = ''; });
   fill($('slots'), [el('div', 'empty', text)]);
 }
 function render(s) {
@@ -403,6 +438,8 @@ def page() -> str:
 <p class="hint">A lease is the lock a run holds on a resource so that nobody else uses it at the same time. A Unity run holds two: its project and one Editor slot. "Waiting" counts the runs queued for that resource.</p>
 <div id="leases"></div>
 <h2 id="sec-unity">Unity Editors <span class="count" id="unity-count"></span></h2><div id="unity"></div>
+<h2 id="sec-unity-runs">Recent Unity runs <span class="count" id="unity-runs-count"></span></h2>
+<p class="hint">What was started with <code>valtrion unity run</code>: the runs that go on now, then the last ones and how they ended.</p><div id="unity-runs"></div>
 <h2 id="sec-jobs">Recent jobs <span class="count" id="jobs-count"></span></h2><div id="jobs"></div>
 </div>
 </main><footer>Valtrion dashboard · read-only</footer>

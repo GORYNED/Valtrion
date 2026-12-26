@@ -172,11 +172,12 @@ def write_exit_result(
     return folder / "result.json"
 
 
-_TOOL_STATUS = re.compile(rb"^STATUS (PASS|FAIL|BLOCKED|NEEDS_PERMISSION|STALL|TIMEOUT)\s*$", re.MULTILINE)
+_TOOL_STATUS = re.compile(rb"^STATUS (PASS|FAIL|BLOCKED|NEEDS_PERMISSION|STALL|TIMEOUT|CANCELLED)\s*$", re.MULTILINE)
 
 
 def read_tool_status(log: Path) -> tuple[str, str] | None:
-    """The `STATUS <status>` line a build tool prints last, with the nonblank line before it as the reason."""
+    """The `STATUS <status>` line a build tool prints last, with the nonblank line before it as the reason. A stopped `unity run`
+    (`CANCELLED`) is `BLOCKED` here: a result has no such status."""
     try:
         with open(log, "rb") as handle:
             handle.seek(0, os.SEEK_END)
@@ -189,7 +190,8 @@ def read_tool_status(log: Path) -> tuple[str, str] | None:
         return None
     last = found[-1]
     lines = [line.strip() for line in tail[:last.start()].decode("utf-8", "replace").splitlines() if line.strip()]
-    return last.group(1).decode(), lines[-1] if lines else ""
+    status = last.group(1).decode()
+    return constants.BLOCKED if status == constants.CANCELLED else status, lines[-1] if lines else ""
 
 
 def exit_status(
