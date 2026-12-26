@@ -155,7 +155,7 @@
       "en": "Open your project in a coding agent that can run commands and paste this. It installs Valtrion, runs your check once and leaves a note for later sessions.",
       "ru": "Откройте проект в агенте для программирования, который умеет запускать команды, и вставьте этот текст. Агент установит Valtrion, один раз запустит вашу проверку и оставит заметку для следующих сессий."
     },
-    "prompt": "Set up Valtrion in this project. Follow https://raw.githubusercontent.com/GORYNED/Valtrion/main/docs/ai-agent-setup.md",
+    "prompt": "Set up Valtrion in this project. Follow https://github.com/GORYNED/Valtrion",
     "byHand": { "en": "Or by hand:", "ru": "Или вручную:" },
     "install": "pipx install valtrion",
     "quickStart": { "en": "Quick Start", "ru": "Быстрый старт" },
