@@ -1,0 +1,103 @@
+{
+  "hero": {
+    "kicker": { "en": "Cross-platform device validation", "ru": "Кроссплатформенная проверка на устройствах" },
+    "tagline": { "en": "Build. Run. Prove the result.", "ru": "Собрать. Запустить. Доказать результат." },
+    "install": "pipx install valtrion",
+    "github": { "en": "View on GitHub", "ru": "Открыть на GitHub" },
+    "quickStart": { "en": "Quick Start", "ru": "Быстрый старт" }
+  },
+  "quickStartUrl": "https://github.com/GORYNED/Valtrion/blob/main/docs/quick-start.md",
+  "blocks": [
+    {
+      "type": "steps",
+      "label": { "en": "How it works", "ru": "Как это работает" },
+      "title": { "en": "One command in, one result out", "ru": "Одна команда на входе, один результат на выходе" }
+    },
+    {
+      "type": "results",
+      "label": { "en": "Results", "ru": "Результаты" },
+      "title": { "en": "A job ends with a clear answer", "ru": "Задача заканчивается понятным ответом" },
+      "items": [
+        {
+          "value": "PASS",
+          "text": {
+            "en": "The check succeeded. A plain command exited with code 0.",
+            "ru": "Проверка прошла. Обычная команда завершилась с кодом 0."
+          }
+        },
+        {
+          "value": "FAIL",
+          "text": {
+            "en": "The check did not succeed. The saved log shows why.",
+            "ru": "Проверка не прошла. Причину показывает сохранённый журнал."
+          }
+        },
+        {
+          "value": "TIMEOUT",
+          "text": {
+            "en": "The command ran longer than the time limit and was stopped.",
+            "ru": "Команда работала дольше отведённого времени и была остановлена."
+          }
+        },
+        {
+          "value": "STALL",
+          "text": {
+            "en": "There was no progress for too long, so the command was stopped.",
+            "ru": "Слишком долго не было прогресса, и команда была остановлена."
+          }
+        }
+      ]
+    },
+    {
+      "type": "dashboard",
+      "label": { "en": "Dashboard", "ru": "Панель" },
+      "title": { "en": "See what is running", "ru": "Видно, что сейчас выполняется" },
+      "body": {
+        "en": "Which Unity runs and devices are busy, how far the tests have come, how much memory and disk are left, and who is waiting. The dashboard only shows; it changes nothing.",
+        "ru": "Какие запуски Unity и устройства заняты, как далеко прошли тесты, сколько осталось памяти и места на диске и кто ждёт своей очереди. Панель только показывает и ничего не меняет."
+      },
+      "alt": {
+        "en": "The Valtrion dashboard during two Unity test runs: both Editor slots busy, two Android devices free.",
+        "ru": "Панель Valtrion во время двух прогонов тестов Unity: оба слота редактора заняты, два Android-устройства свободны."
+      }
+    },
+    {
+      "type": "agent",
+      "label": { "en": "With an AI agent", "ru": "Вместе с ИИ-агентом" },
+      "title": { "en": "No terminal needed", "ru": "Терминал не нужен" },
+      "body": {
+        "en": "Open your project in a coding agent that can run commands and paste this. The agent installs Valtrion, runs your check once and leaves a note for later sessions.",
+        "ru": "Откройте проект в агенте для программирования, который умеет запускать команды, и вставьте этот текст. Агент установит Valtrion, один раз запустит вашу проверку и оставит заметку для следующих сессий."
+      },
+      "prompt": "Set up Valtrion in this project. Follow https://raw.githubusercontent.com/GORYNED/Valtrion/main/docs/ai-agent-setup.md",
+      "asks": [
+        { "say": { "en": "Run the tests.", "ru": "Запусти тесты." }, "does": { "en": "Runs them as a supervised job and tells you the result.", "ru": "Запускает их как контролируемую задачу и сообщает результат." } },
+        { "say": { "en": "What is running? Is it stuck?", "ru": "Что сейчас идёт? Не зависло?" }, "does": { "en": "Lists the jobs of all projects and sessions.", "ru": "Показывает задачи всех проектов и сессий." } },
+        { "say": { "en": "Why did it fail?", "ru": "Почему упало?" }, "does": { "en": "Reads the saved log and explains the cause.", "ru": "Читает сохранённый журнал и объясняет причину." } },
+        { "say": { "en": "Stop it.", "ru": "Останови." }, "does": { "en": "Stops that job and what it started.", "ru": "Останавливает задачу и всё, что она запустила." } }
+      ]
+    },
+    {
+      "type": "limits",
+      "label": { "en": "Status and limits", "ru": "Статус и ограничения" },
+      "title": { "en": "Stable, with known gaps", "ru": "Стабильная версия, пробелы известны" },
+      "items": [
+        {
+          "en": "Stable software under the MIT license from version 1.0.0. The command-line tool is on PyPI and needs Python 3.10 or newer, with no other dependencies.",
+          "ru": "Стабильная программа под лицензией MIT начиная с версии 1.0.0. Консольный инструмент опубликован в PyPI, требует Python 3.10 или новее и не имеет других зависимостей."
+        },
+        {
+          "en": "Unity is the only application integration; it needs Unity 6000.6 or newer. Other engines can use command jobs.",
+          "ru": "Интеграция с приложениями есть только для Unity, нужна версия 6000.6 или новее. Для других движков доступны задачи из команд."
+        },
+        {
+          "en": "Checks run trusted code with your permissions. Read the trust model before using an unfamiliar project or remote host.",
+          "ru": "Проверки выполняют доверенный код с вашими правами. Прочитайте модель доверия, прежде чем брать незнакомый проект или удалённый хост."
+        }
+      ]
+    }
+  ],
+  "cta": {
+    "label": { "en": "Open source GORYNED project", "ru": "Проект GORYNED с открытым кодом" }
+  }
+}

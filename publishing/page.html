@@ -1,0 +1,117 @@
+<!-- Built by build_page.py; do not edit by hand. -->
+<div class="valtrion-page">
+  <section class="valtrion-hero">
+    <div class="valtrion-hero-copy">
+      <p class="valtrion-kicker">Cross-platform device validation</p>
+      <h1>Valtrion</h1>
+      <p class="valtrion-tagline">Build. Run. Prove the result.</p>
+      <p class="valtrion-lede">Valtrion runs a test or an app check as a supervised job with a time limit, hang detection, a clear result and saved logs. When a check hangs, fails halfway or runs on another machine, it keeps the status, events and console output, so you can see what actually ran.</p>
+      <p class="valtrion-command">pipx install valtrion</p>
+      <div class="valtrion-links">
+        <a class="valtrion-button" href="https://github.com/GORYNED/Valtrion">View on GitHub</a>
+        <a class="valtrion-button valtrion-button-quiet" href="https://github.com/GORYNED/Valtrion/blob/main/docs/quick-start.md">Quick Start</a>
+      </div>
+      <dl class="valtrion-facts">
+        <div><dt>Release date</dt><dd>November 2026</dd></div>
+        <div><dt>Last update</dt><dd>December 25, 2026</dd></div>
+        <div><dt>Status</dt><dd>Active</dd></div>
+      </dl>
+      <div class="valtrion-tags">
+        <span>Python</span>
+        <span>CLI</span>
+        <span>Unity</span>
+        <span>Developer Tools</span>
+      </div>
+    </div>
+    <figure class="valtrion-symbol"><img src="assets/page/symbol.webp" alt="" width="512" height="512" decoding="async"></figure>
+  </section>
+  <section class="valtrion-section">
+    <div class="valtrion-heading">
+      <p class="valtrion-label">How it works</p>
+      <h2>One command in, one result out</h2>
+    </div>
+    <div class="valtrion-steps">
+      <article>
+        <p class="valtrion-number" aria-hidden="true">1</p>
+        <p>You give Valtrion a command: your tests, a data check or a Unity plan.</p>
+      </article>
+      <article>
+        <p class="valtrion-number" aria-hidden="true">2</p>
+        <p>It runs the command on this machine or on an SSH host you configured, with limits you set.</p>
+      </article>
+      <article>
+        <p class="valtrion-number" aria-hidden="true">3</p>
+        <p>It ends the job with one result, PASS, FAIL, TIMEOUT or STALL when there was no progress for too long, and writes job.json, events.jsonl and console.log.</p>
+      </article>
+    </div>
+  </section>
+  <section class="valtrion-section">
+    <div class="valtrion-heading">
+      <p class="valtrion-label">Results</p>
+      <h2>A job ends with a clear answer</h2>
+    </div>
+    <div class="valtrion-results">
+      <article class="valtrion-pass">
+        <h3>PASS</h3>
+        <p>The check succeeded. A plain command exited with code 0.</p>
+      </article>
+      <article class="valtrion-fail">
+        <h3>FAIL</h3>
+        <p>The check did not succeed. The saved log shows why.</p>
+      </article>
+      <article class="valtrion-timeout">
+        <h3>TIMEOUT</h3>
+        <p>The command ran longer than the time limit and was stopped.</p>
+      </article>
+      <article class="valtrion-stall">
+        <h3>STALL</h3>
+        <p>There was no progress for too long, so the command was stopped.</p>
+      </article>
+    </div>
+  </section>
+  <section class="valtrion-section">
+    <div class="valtrion-heading">
+      <p class="valtrion-label">Dashboard</p>
+      <h2>See what is running</h2>
+    </div>
+    <p class="valtrion-body">Which Unity runs and devices are busy, how far the tests have come, how much memory and disk are left, and who is waiting. The dashboard only shows; it changes nothing.</p>
+    <figure class="valtrion-shot">
+      <img src="assets/page/dashboard.webp" alt="The Valtrion dashboard during two Unity test runs: both Editor slots busy, two Android devices free." width="1600" height="924" loading="lazy" decoding="async">
+    </figure>
+  </section>
+  <section class="valtrion-section">
+    <div class="valtrion-heading">
+      <p class="valtrion-label">With an AI agent</p>
+      <h2>No terminal needed</h2>
+    </div>
+    <p class="valtrion-body">Open your project in a coding agent that can run commands and paste this. The agent installs Valtrion, runs your check once and leaves a note for later sessions.</p>
+    <p class="valtrion-command valtrion-prompt" lang="en">Set up Valtrion in this project. Follow https://raw.githubusercontent.com/GORYNED/Valtrion/main/docs/ai-agent-setup.md</p>
+    <dl class="valtrion-asks">
+      <div><dt>Run the tests.</dt><dd>Runs them as a supervised job and tells you the result.</dd></div>
+      <div><dt>What is running? Is it stuck?</dt><dd>Lists the jobs of all projects and sessions.</dd></div>
+      <div><dt>Why did it fail?</dt><dd>Reads the saved log and explains the cause.</dd></div>
+      <div><dt>Stop it.</dt><dd>Stops that job and what it started.</dd></div>
+    </dl>
+  </section>
+  <section class="valtrion-section">
+    <div class="valtrion-heading">
+      <p class="valtrion-label">Status and limits</p>
+      <h2>Stable, with known gaps</h2>
+    </div>
+    <ul class="valtrion-limits">
+      <li>Stable software under the MIT license from version 1.0.0. The command-line tool is on PyPI and needs Python 3.10 or newer, with no other dependencies.</li>
+      <li>Unity is the only application integration; it needs Unity 6000.6 or newer. Other engines can use command jobs.</li>
+      <li>Checks run trusted code with your permissions. Read the trust model before using an unfamiliar project or remote host.</li>
+    </ul>
+  </section>
+  <section class="valtrion-cta">
+    <div>
+      <p class="valtrion-label">Open source GORYNED project</p>
+      <h2>Valtrion</h2>
+    </div>
+    <div class="valtrion-links">
+      <a class="valtrion-button" href="https://github.com/GORYNED/Valtrion">View on GitHub</a>
+      <a class="valtrion-button valtrion-button-quiet" href="https://github.com/GORYNED/Valtrion/blob/main/docs/quick-start.md">Quick Start</a>
+    </div>
+  </section>
+</div>
