@@ -648,10 +648,14 @@ def _unity_run_watch(run_id: str, poll_sec: float) -> int:
     status, reason = run["status"], run["reason"]
     if activity == "lost":
         status, reason = constants.BLOCKED, "its process is gone; the run has no result"
-    elif status not in constants.STATUSES:  # the last line has the statuses of a job, and a cancelled job is BLOCKED there too
-        status = constants.BLOCKED
     if run["log"]:
         print(f"Unity log: {run['log']}")
+    if status == constants.CANCELLED:
+        # Programs read the last line and know only `STATUSES` (`supervise` skips a line with another word), and a cancelled job is BLOCKED there too.
+        print("The run was CANCELLED (somebody stopped it). The line below says BLOCKED, because it has no status of its own for that.")
+        status, reason = constants.BLOCKED, f"{constants.CANCELLED}: {reason}" if reason else constants.CANCELLED
+    elif status not in constants.STATUSES:
+        status = constants.BLOCKED
     print(f"GDV-RESULT {status} job={run_id}{f' reason={reason}' if reason else ''}", flush=True)
     return constants.exit_code_for_status(status)
 
