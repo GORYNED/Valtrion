@@ -305,15 +305,17 @@ function renderView(s, h) {
   $('jobs-count').textContent = s.jobs.length;
   fill($('jobs'), [table(['Job', 'Project', 'Status', 'Started', 'Reason'], s.jobs.map((j) => [short(j.id, 56), j.project, status(jobState(j)), j.ageSec == null ? '' : dur(j.ageSec) + ' ago', short(j.reason, 80)]))]);
 }
+// `jobs` of hostStats counts how jobs and Unity runs ended; these have not.
+const UNFINISHED = ['starting', 'waiting', 'running'];
 function hostStats(s) {
   const slots = slotsOf(s), devs = (s.devices || []).filter((d) => d.exclusive), jobs = {};
-  const count = (k) => { jobs[k] = (jobs[k] || 0) + 1; };
+  const count = (k) => { if (!UNFINISHED.includes(k)) { k = k === 'cancelled' ? 'CANCELLED' : k; jobs[k] = (jobs[k] || 0) + 1; } };
   s.jobs.forEach((j) => count(jobState(j) || 'unknown'));
   runsOf(s).forEach((r) => count(r.activity === 'ended' ? r.status || 'unknown' : r.activity));
   return { total: slots.capacity || slots.unityEditor.length, busy: slots.unityEditor.filter((x) => x.state === 'held').length, devTotal: devs.length, devBusy: devs.filter((d) => d.busy).length,
     active: s.jobs.filter(isRunning).length, waiting: waitingTotal(s), heldBack: heldBackOf(s), jobs, slots, devs };
 }
-const OUTCOME = { running: '#00c4ff', waiting: '#f5b84c', PASS: '#00e2ca', FAIL: '#ff6b6b', TIMEOUT: '#ff6b6b', STALL: '#ff6b6b', BLOCKED: '#f5b84c', NEEDS_PERMISSION: '#f5b84c' };
+const OUTCOME = { PASS: '#00e2ca', FAIL: '#ff6b6b', TIMEOUT: '#ff6b6b', STALL: '#ff6b6b', BLOCKED: '#f5b84c', NEEDS_PERMISSION: '#f5b84c' };
 function tagged(card, name) { card.insertBefore(el('div', 'hosttag', name), card.children[1]); return card; }
 function renderAll(list) {
   const ok = list.filter((h) => h.snap).map((h) => ({ h, s: h.snap, st: hostStats(h.snap) }));

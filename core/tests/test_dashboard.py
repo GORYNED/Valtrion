@@ -745,7 +745,9 @@ class PageTests(unittest.TestCase):
         html = dashboardpage.page()
         view = html.split('<div id="view-all">')[1].split('<div id="view-host"')[0]
         self.assertIn('id="all-unity-runs"', view)
-        self.assertIn("runsOf(s).forEach((r) => count(", html.split("function hostStats")[1].split("\n}")[0])
+        stats = html.split("function hostStats")[1].split("\n}")[0]
+        self.assertIn("runsOf(s).forEach((r) => count(", stats)
+        self.assertIn("if (!UNFINISHED.includes(k))", stats, "a run that has not ended has no outcome")
 
 
 if __name__ == "__main__":
