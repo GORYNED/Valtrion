@@ -926,13 +926,16 @@ class GuardTests(UnityRunTestCase):
         (self.home / "host.json").write_text(json.dumps({"unityEditorSlots": 1}), encoding="utf-8")
         probe = FakeProbe([self.EDITOR])
         results = []
-        waiter = threading.Thread(target=lambda: results.append(self.unity(probe=probe, lease_wait_sec=2.5)[1][-1]))
+        waiter = threading.Thread(target=lambda: results.append(self.unity(probe=probe, lease_wait_sec=2.5)[1][-1]), daemon=True)
         waiter.start()
-        time.sleep(0.6)  # the first run is waiting for the Editor and holds no slot
+        deadline = time.monotonic() + 30
+        while not probe.reads and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertTrue(probe.reads, "the first run never looked for an Editor")  # from here on it waits and holds no slot
         taken = self.manager.acquire_slot(lease.UNITY_EDITOR_RESOURCE, 1, OTHER, "other", 300, "a run that is not guarded", os.getpid())
         self.assertTrue(taken.acquired, taken.reason)
         self.manager.release(taken.lease.resource, "other", os.getpid())
-        waiter.join(10)
+        waiter.join(60)
         self.assertEqual(["STATUS BLOCKED"], results)
 
     def test_too_little_free_memory_blocks_with_the_numbers(self):
