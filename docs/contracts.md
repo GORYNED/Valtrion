@@ -34,6 +34,8 @@ Every document has a `schema` property holding its id. Closed objects reject unk
 | `STALL` | no progress for the stall window | 3 |
 | `TIMEOUT` | the time budget was exceeded | 3 |
 
+A `valtrion unity run` that somebody stopped ends with `CANCELLED` and exit code 2. It is not one of the statuses above: results, plans and jobs do not have it.
+
 A run that finds an exclusive resource leased waits a bounded time and then reports `BLOCKED` naming the holder; an exhausted wait is never `TIMEOUT`. Per-layer outcomes in a result use the same statuses; a layer that did not run is absent or `BLOCKED`, never inferred from a neighbour. A `BLOCKED` or `NEEDS_PERMISSION` result is never reported as a pass.
 
 ## Evidence

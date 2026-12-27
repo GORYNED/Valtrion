@@ -5,7 +5,8 @@ The page follows one run on a time line: output, silence, the stop, then every w
 script; the motion is CSS.
 
 Every value has one owner: project.json (title, facts, tags, links), descriptions/ (the lede) and
-page.texts.json (what only the page says). Run after changing any of them:
+page.texts.json (what only the page says). Which endings a run has comes from core/valtrion/constants.py: the list must
+name exactly those, and the number in its heading is counted from it. Run after changing any of them:
 
     python publishing/build_page.py           writes the pages and any missing image copy (needs Pillow)
     python publishing/build_page.py --check   fails when a committed page is out of date
@@ -25,6 +26,9 @@ IMAGES = {
     "assets/page/runs.webp": ("../docs/images/dashboard-full.png", (140, 2255, 1780, 2726)),
 }
 BRAND = ROOT.parent / "core" / "valtrion" / "brandassets.py"
+CONSTANTS = ROOT.parent / "core" / "valtrion" / "constants.py"
+# the words a heading starts with; in Russian all of these take the same form of the noun
+NUMBERS = {"en": "Five Six Seven Eight Nine Ten".split(), "ru": "Пять Шесть Семь Восемь Девять Десять".split()}
 
 MONTHS = {
     "en": "January February March April May June July August September October November December".split(),
@@ -114,7 +118,7 @@ def trace(lang, texts):
     for number, line in enumerate(lines):
         y = 24 + number * 29
         out.append(f'  <line class="valtrion-lead" x1="{x(number)}" y1="{y + 8}" x2="{x(number)}" y2="118"/>')
-        out.append(f'  <text class="valtrion-log" x="{x(number) - 6}" y="{y}">{e(line)}</text>')
+        out.append(f'  <text class="valtrion-log" lang="en" x="{x(number) - 6}" y="{y}">{e(line)}</text>')
     for number in range(1, seconds + 1):
         at = x(last + number)
         out.append(f'  <line class="valtrion-tick" x1="{at}" y1="182" x2="{at}" y2="198"/>')
@@ -123,24 +127,35 @@ def trace(lang, texts):
     out.append(f'  <text class="valtrion-quiet" x="{x(last + seconds / 2)}" y="160" text-anchor="middle">{e(run["quiet"][lang])}</text>')
     out.append('  <g class="valtrion-stamp">')
     out.append(f'    <g transform="translate(1326 142) scale(.36)">{trident("wide").split(">", 1)[1].rsplit("</svg>", 1)[0]}</g>')
-    out.append(f'    <text class="valtrion-verdict" x="1420" y="314" text-anchor="end">{e(run["status"])}</text>')
-    out.append(f'    <text class="valtrion-reason" x="1140" y="300" text-anchor="end">{e(run["reason"])}</text>')
+    out.append(f'    <text class="valtrion-verdict" lang="en" x="1420" y="314" text-anchor="end">{e(run["status"])}</text>')
+    out.append(f'    <text class="valtrion-reason" lang="en" x="1140" y="300" text-anchor="end">{e(run["reason"])}</text>')
     out.append("  </g>")
     out.append("</svg>")
 
     out.append('<div class="valtrion-fall">')
     for line in lines:
-        out.append(f'  <p class="valtrion-row">{e(line)}</p>')
+        out.append(f'  <p class="valtrion-row" lang="en">{e(line)}</p>')
     out.append('  <div class="valtrion-gap">')
     step = max(1, seconds // 4)
     for number in range(step, seconds, step):
         out.append(f"    <p>{number} {unit}</p>")
     out.append(f'    <p>{e(run["quietTotal"][lang])}</p>')
     out.append("  </div>")
-    out.append(f'  <div class="valtrion-end">{trident("tall")}<div><p class="valtrion-vword">{e(run["status"])}</p>'
-               f'<p class="valtrion-vreason">{e(run["reason"])}</p></div></div>')
+    out.append(f'  <div class="valtrion-end">{trident("tall")}<div><p class="valtrion-vword" lang="en">{e(run["status"])}</p>'
+               f'<p class="valtrion-vreason" lang="en">{e(run["reason"])}</p></div></div>')
     out.append("</div>")
     return out
+
+
+def check_endings(items, shown):
+    """Fails unless the page lists every way a run can end, once, and shows one that Core knows."""
+    core = runpy.run_path(str(CONSTANTS))
+    known = [*core["STATUSES"], core["CANCELLED"]]
+    values = [item["value"] for item in items]
+    if sorted(values) != sorted(known):
+        raise SystemExit(f"page.texts.json lists the endings {values}; core/valtrion/constants.py has {known}")
+    if shown not in known or [value for value in values if core["exit_code_for_status"](value) == 0] != ["PASS"]:
+        raise SystemExit("the trace must end in a known status, and only PASS may be a success")
 
 
 def shape(value):
@@ -156,6 +171,8 @@ def shape(value):
                     ("valtrion-ghost", "M86 30 L236 30")],
         "NEEDS_PERMISSION": [("valtrion-live", f"M0 30{beat} L156 30"), ("valtrion-wait", "M164 10 L164 50 M176 10 L176 50"),
                              ("valtrion-ghost", "M188 30 L236 30")],
+        "CANCELLED": [("valtrion-live", f"M0 30{beat} L156 30"), ("valtrion-off", "M166 18 L190 18 L190 42 L166 42 Z"),
+                      ("valtrion-ghost", "M202 30 L236 30")],
     }
     svg = '<svg class="valtrion-shape" viewBox="0 0 240 60" focusable="false">'
     svg += "".join(f'<path class="{kind}" d="{path}"/>' for kind, path in paths[value])
@@ -171,6 +188,7 @@ def render(lang, project, texts):
     hero, endings, evidence = texts["hero"], texts["endings"], texts["evidence"]
     agent, unity, setup = texts["agent"], texts["unity"], texts["setup"]
     github = project["links"]["github"]
+    check_endings(endings["items"], texts["trace"]["status"])
 
     facts = [(LABELS[lang][key], date_label(project[key], lang)) for key in ("released", "updated") if key in project]
     status = project["status"] if lang == "en" else STATUS_RU[project["status"]]
@@ -183,10 +201,12 @@ def render(lang, project, texts):
         """Appends a line at an indent depth."""
         out.append("  " * depth + line)
 
+    count = NUMBERS[lang][len(endings["items"]) - 5]
+
     def section(name, block):
         """Opens a section on the line, with its heading."""
         add(2, f'<section class="valtrion-section valtrion-{name}">')
-        add(3, f"<h2>{e(block['title'][lang])}</h2>")
+        add(3, f"<h2>{e(block['title'][lang].replace('{count}', count))}</h2>")
 
     add(0, "<!-- Built by build_page.py; do not edit by hand. -->")
     add(0, '<div class="valtrion-page">')
@@ -226,7 +246,6 @@ def render(lang, project, texts):
         add(5, "</div>")
         add(4, "</li>")
     add(3, "</ul>")
-    add(3, f'<p class="valtrion-note">{e(endings["note"][lang])}</p>')
     add(2, "</section>")
 
     section("evidence", evidence)
