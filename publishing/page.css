@@ -55,11 +55,12 @@
 .valtrion-page a.valtrion-button:focus-visible, .valtrion-shot:focus-visible { outline: 3px solid var(--valtrion-blue); outline-offset: 3px; }
 
 .valtrion-trace { display: block; width: 100%; max-width: 1600px; margin: 20px auto 0; font-family: "valtrion-mono", ui-monospace, monospace; animation: valtrion-run 4.5s linear backwards; }
-.valtrion-live, .valtrion-flat, .valtrion-bad, .valtrion-wait, .valtrion-ghost { fill: none; stroke-width: 3.5; stroke-linejoin: round; }
+.valtrion-live, .valtrion-flat, .valtrion-bad, .valtrion-wait, .valtrion-off, .valtrion-ghost { fill: none; stroke-width: 3.5; stroke-linejoin: round; }
 .valtrion-live { stroke: var(--valtrion-blue); }
 .valtrion-flat { stroke: var(--valtrion-amber); }
 .valtrion-bad { stroke: var(--valtrion-red); stroke-width: 5; }
 .valtrion-wait { stroke: var(--valtrion-amber); stroke-width: 5; }
+.valtrion-off { stroke: var(--valtrion-muted); stroke-width: 5; }
 .valtrion-ghost { stroke: var(--valtrion-muted); stroke-dasharray: 3 9; opacity: .6; }
 .valtrion-lead { stroke: var(--valtrion-line); stroke-width: 1.5; }
 .valtrion-log { fill: var(--valtrion-ink); font-size: 15px; }
@@ -87,11 +88,11 @@
 .valtrion-page .valtrion-pass h3 { color: var(--valtrion-teal); }
 .valtrion-page .valtrion-blocked h3, .valtrion-page .valtrion-needs_permission h3 { color: var(--valtrion-amber); }
 .valtrion-page .valtrion-needs_permission h3 { font-size: 24px; }
+.valtrion-page .valtrion-cancelled h3 { color: var(--valtrion-muted); }
 .valtrion-shape { width: 240px; max-width: 100%; height: auto; }
 .valtrion-dot { fill: var(--valtrion-teal); }
 .valtrion-pass .valtrion-live { stroke: var(--valtrion-teal); }
 .valtrion-page .valtrion-output { margin-top: 6px; color: var(--valtrion-muted); font-size: 14px; overflow-wrap: anywhere; }
-.valtrion-page .valtrion-note { padding-top: 18px; border-top: 1px solid var(--valtrion-line); font-size: 15px; color: var(--valtrion-muted); }
 
 /* what is left */
 .valtrion-files { margin-top: 28px !important; border: 1px solid var(--valtrion-line); border-radius: 14px; background: var(--valtrion-surface); }

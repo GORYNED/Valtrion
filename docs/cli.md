@@ -23,7 +23,7 @@ See [`unity run`](#unity-run), [Results of runs](#results-of-runs) and [Selected
 | --- | --- |
 | 0 | `PASS` |
 | 1 | `FAIL` (also a `REGRESSION` verdict, and invalid content in `validate`) |
-| 2 | `BLOCKED` or `NEEDS_PERMISSION`: a prerequisite is missing, nothing was proven |
+| 2 | `BLOCKED` or `NEEDS_PERMISSION`: a prerequisite is missing, nothing was proven. `CANCELLED`: only `unity run`, when somebody stopped it |
 | 3 | `STALL` or `TIMEOUT` |
 | 4 | `NOTHING_TO_RUN`: only `unity run --rerun-failed`, when the earlier result has no failed test and nothing ran. A script run with `set -e` must handle it |
 

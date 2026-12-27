@@ -31,8 +31,8 @@
   },
   "endings": {
     "title": {
-      "en": "Six ways a run ends. Only one is a success.",
-      "ru": "Шесть концовок. Успех только одна."
+      "en": "{count} ways a run ends. Only one is a success.",
+      "ru": "{count} концовок. Успех только одна."
     },
     "items": [
       {
@@ -81,12 +81,16 @@
           "en": "You have to allow something first. The message says what.",
           "ru": "Сначала вы должны что-то разрешить. В сообщении сказано что."
         }
+      },
+      {
+        "value": "CANCELLED",
+        "text": {
+          "en": "Somebody stopped a Unity run. Nothing was proven.",
+          "ru": "Прогон Unity кто-то остановил. Ничего не доказано."
+        },
+        "output": "STATUS CANCELLED"
       }
-    ],
-    "note": {
-      "en": "A Unity run that somebody stopped ends as CANCELLED.",
-      "ru": "Прогон Unity, который кто-то остановил, заканчивается словом CANCELLED."
-    }
+    ]
   },
   "evidence": {
     "title": { "en": "What is left after a run", "ru": "Что остаётся после запуска" },
