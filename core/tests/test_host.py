@@ -421,9 +421,9 @@ class LeaseCommandTests(HostTestCase):
 
     def test_waiting_for_a_busy_lease_prints_a_line_to_stderr(self):
         self.assertEqual(0, run("lease", "acquire", "device:ipad", "--session", "s1", "--holder-pid", str(os.getpid()))[0])
-        code, _, err = run("lease", "acquire", "device:ipad", "--session", "s2", "--holder-pid", str(os.getpid()), "--wait", "0.3")
+        code, _, err = run("lease", "acquire", "device:ipad", "--session", "s2", "--holder-pid", str(os.getpid()), "--wait", "2")
         self.assertEqual(constants.EXIT_BLOCKED, code)
-        self.assertIn("lease waiting 0 s:", err)
+        self.assertRegex(err, r"lease waiting \d+ s:")  # 0 on an idle machine; a slow one rounds up
         self.assertIn("s1", err)
 
     def test_a_remote_lease_command_runs_on_the_host_that_owns_the_resource(self):
