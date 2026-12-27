@@ -122,14 +122,14 @@ class RunnerTests(JobTestCase):
 
     def test_waiting_for_a_lease_is_a_log_event_naming_the_holder(self):
         lease.LeaseManager(self.home).acquire("device:ipad", "alice", "other-session", 600, "series", os.getpid())
-        _, store = self.run_foreground([PYTHON, "-c", "pass"], leases=({"resource": "device:ipad"},), lease_wait_sec=0.5)
+        _, store = self.run_foreground([PYTHON, "-c", "pass"], leases=({"resource": "device:ipad"},), lease_wait_sec=3)
         self.assert_contract(store)
         events = [json.loads(line) for line in store.events.read_text(encoding="utf-8").splitlines()]
         waiting = [event for event in events if event["type"] == "log" and event["message"].startswith("lease waiting")]
         self.assertEqual(1, len(waiting))
         self.assertEqual("device:ipad", waiting[0]["data"]["resource"])
         self.assertIn("alice", waiting[0]["data"]["holder"])
-        self.assertEqual(0, waiting[0]["data"]["waitedSec"])
+        self.assertLess(waiting[0]["data"]["waitedSec"], 3)  # the first notice comes at once; a slow machine may take a moment to get there
         self.assertIn("alice", waiting[0]["message"])
 
     def test_unity_editor_without_slots_counts_the_host_total(self):

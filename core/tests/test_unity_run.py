@@ -40,6 +40,19 @@ class FakeProbe(unityguard.Probe):
         return self.memory
 
 
+class LeavingEditorProbe(FakeProbe):
+    """The given processes are there for the first `looks` reads and gone afterwards. Counted in reads, not in seconds: a run that is
+    slow to start still finds them and has to wait."""
+
+    def __init__(self, processes, looks=2):
+        super().__init__(processes)
+        self.looks = looks
+
+    def processes(self):
+        found = super().processes()
+        return found if self.reads <= self.looks else []
+
+
 class UnityRunTestCase(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -84,6 +97,18 @@ class UnityRunTestCase(unittest.TestCase):
             result = self.manager.try_acquire(resource, OTHER, "other", 300, "busy", os.getpid())
         self.assertTrue(result.acquired)
         return result.lease.resource
+
+    def release_once_waited_for(self, resource):
+        """Frees a lease of `occupy` as soon as someone stands in line for it, however late that is."""
+        def release():
+            deadline = time.monotonic() + 30
+            while not self.manager.waiting(resource) and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.manager.release(resource, "other", os.getpid())
+
+        thread = threading.Thread(target=release, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 60)
 
     def assertNoLeases(self):
         self.assertEqual([], [p.name for p in self.manager.directory.glob("*.lock")] if self.manager.directory.is_dir() else [])
@@ -239,8 +264,8 @@ class LeaseTests(UnityRunTestCase):
 
     def test_a_run_waits_for_a_busy_project_and_goes_on_when_it_is_freed(self):
         resource = self.occupy(lease.unity_project_resource(self.project))
-        threading.Timer(0.6, lambda: self.manager.release(resource, "other", os.getpid())).start()
-        code, lines, err = self.unity(lease_wait_sec=10)
+        self.release_once_waited_for(resource)
+        code, lines, err = self.unity(lease_wait_sec=30)
         self.assertEqual("STATUS PASS", lines[-1])
         self.assertIn("lease waiting", err)
         self.assertNoLeases()
@@ -875,9 +900,7 @@ class GuardTests(UnityRunTestCase):
         self.assertEqual("STATUS PASS", lines[-1])
 
     def test_the_run_waits_for_the_editor_to_go_away_within_the_lease_wait(self):
-        probe = FakeProbe([self.EDITOR])
-        threading.Timer(0.6, lambda: setattr(probe, "process_list", [])).start()
-        code, lines, err = self.unity(probe=probe, lease_wait_sec=10)
+        code, lines, err = self.unity(probe=LeavingEditorProbe([self.EDITOR]), lease_wait_sec=30)
         self.assertEqual("STATUS PASS", lines[-1])
         self.assertIn("lease waiting", err)
         self.assertIn("outside any lease", err)
@@ -886,14 +909,13 @@ class GuardTests(UnityRunTestCase):
     def test_the_slot_is_free_while_the_run_waits_for_an_editor_outside_the_leases(self):
         slots_held_while_waiting = []
 
-        class WatchingProbe(FakeProbe):
+        class WatchingProbe(LeavingEditorProbe):
             def processes(inner):
                 slots_held_while_waiting.append(sorted(p.name for p in self.manager.directory.glob("unity-editor*.lock")))
                 return super().processes()
 
         probe = WatchingProbe([self.EDITOR])
-        threading.Timer(0.8, lambda: setattr(probe, "process_list", [])).start()
-        code, lines, _ = self.unity(probe=probe, lease_wait_sec=10)
+        code, lines, _ = self.unity(probe=probe, lease_wait_sec=30)
         self.assertEqual("STATUS PASS", lines[-1])
         self.assertGreaterEqual(len(slots_held_while_waiting), 2)
         self.assertEqual([[]], [held for held in slots_held_while_waiting[:1]])

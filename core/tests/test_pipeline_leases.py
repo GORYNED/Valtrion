@@ -430,18 +430,35 @@ class ScopedLeaseTests(unittest.TestCase):
         self.assertEqual("PASS", self.outcomes["A"][1].read_job()["status"], self.outcomes["A"][1].read_job()["reason"])
 
     def test_the_job_timeout_does_not_count_the_time_spent_waiting_for_a_lease(self):
+        # The wait is made long by moving the clock of the job runner, not by sleeping: the timeout can then be far above what the
+        # work itself takes on a slow machine and still far below the wait.
+        class Clock:
+            ahead = 0.0
+
+            def monotonic(self):
+                return time.monotonic() + self.ahead
+
+            def __getattr__(self, name):
+                return getattr(time, name)
+
+        def events():
+            found = [path.read_text(encoding="utf-8") for path in self.root.glob("*/*/*/events.jsonl")]
+            return [json.loads(line) for line in "".join(found).splitlines(keepends=True) if line.endswith("\n")]
+
         manager = LeaseManager(self.home)
         manager.acquire("device:" + PHONE, "alice", "session-9", 600, "series", os.getpid())
         self.open_gates("A")
-        threading.Timer(4.0, lambda: manager.release("device:" + PHONE, "session-9", os.getpid())).start()
-        payload = {"type": "pipeline", "file": "<inline>", "inline": self.document(), "baseDir": str(self.base / "plans"),
-                   "devicePollSec": 0.02, "projectDir": str(self.project("A"))}
-        request = jobs.JobRequest(
-            kind="pipeline", project="Sample", sha="c" * 40, label="A", payload=payload,
-            host={"id": "win", "transport": "local", "selectedBy": "local"}, stall_sec=30, timeout_sec=3, owner="tester",
-            lease_wait_sec=30, tick_sec=0.1)
-        info = jobs.start_job(request, self.root, self.home, foreground=True)
-        job = jobs.JobStore(Path(info["dir"])).read_job()
+        clock = Clock()
+        with mock.patch.object(jobs, "time", clock):
+            thread = self.start("A", self.document(), lease_wait=WAIT)  # the job's timeout is 120 s
+            self.wait_for(lambda: any(e.get("message", "").startswith("lease waiting") for e in events()), "the job waiting for the device")
+            clock.ahead = 1000.0
+            pulse = self.wait_for(lambda: next((e["data"] for e in events() if e["type"] == "progress"
+                                                and e.get("data", {}).get("elapsedSec", 0) >= 1000), None), "a progress line after the wait")
+            manager.release("device:" + PHONE, "session-9", os.getpid())
+            thread.join(WAIT)
+        self.assertLess(pulse["workingSec"], 120)
+        job = self.outcomes["A"][1].read_job()
         self.assertEqual(("finished", "PASS"), (job["state"], job["status"]), job["reason"])
 
     def test_a_wait_for_a_lease_of_the_job_spec_is_not_subtracted_twice(self):
