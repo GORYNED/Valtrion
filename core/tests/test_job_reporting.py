@@ -139,7 +139,7 @@ class WorkingFolderTests(CommandCase):
 class WatcherTests(CommandCase):
     @unittest.skipIf(os.name == "nt", "ps is a POSIX program")
     def test_a_process_is_recognized_whatever_the_language_of_the_caller(self):
-        with mock.patch("subprocess.run", wraps=subprocess.run) as run:
+        with mock.patch.object(core.boundedrun, "run", wraps=core.boundedrun.run) as run:
             core.process_start_token(os.getpid())
         self.assertEqual("C", run.call_args.kwargs["env"]["LC_ALL"])
 

@@ -217,7 +217,7 @@ def _job_items(entries: list[Path], now: datetime, details: bool = False) -> lis
         alive = False
         if running:
             try:
-                alive = jobs._runner_is_ours(jobs.JobStore(directory), job.get("pid"))  # noqa: SLF001 - the same check the sweeper uses
+                alive = jobs._runner_is_ours(jobs.JobStore(directory), job.get("pid")) is not False  # noqa: SLF001 - as the sweeper
             except (OSError, ValueError, KeyError):
                 alive = False
         item: dict[str, Any] = {

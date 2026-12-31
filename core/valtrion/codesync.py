@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Sequence
 
-from . import compare, nowindow
+from . import boundedrun, compare, nowindow
 from .compare import GitRunner
 
 REF_PREFIX = "refs/valtrion/offload/"
@@ -63,7 +63,7 @@ def _run(folder: Path, arguments: Sequence[str], env: dict[str, str] | None = No
     environment = compare.git_environment()
     environment.update(env or {})
     try:
-        done = subprocess.run(["git", *arguments], cwd=folder, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        done = boundedrun.run(["git", *arguments], cwd=folder, capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=timeout, check=False, env=environment, stdin=subprocess.DEVNULL, **nowindow.OPTIONS)
     except subprocess.TimeoutExpired:
         return 124, f"git {arguments[0] if arguments else ''} timed out after {timeout:g} s"

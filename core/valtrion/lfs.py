@@ -124,7 +124,10 @@ def _stop(process: subprocess.Popen) -> None:
         pass
     finally:
         process.kill()  # nothing happens when it has ended
-        process.wait()
+        try:
+            process.wait(KILL_GRACE_SEC)
+        except subprocess.TimeoutExpired:
+            pass  # in uninterruptible sleep (macOS, state U): it ends when the kernel lets it go, and is not waited for
 
 
 def _run(command: Sequence[str], cwd: Path, stdin: bytes | None, timeout: float, protect: bool) -> tuple[int, bytes, bytes]:
@@ -145,7 +148,10 @@ def _run(command: Sequence[str], cwd: Path, stdin: bytes | None, timeout: float,
             pending = None
             if time.monotonic() >= deadline:
                 _stop(process)
-                out, err = process.communicate()
+                try:
+                    out, err = process.communicate(timeout=KILL_GRACE_SEC)
+                except subprocess.TimeoutExpired:
+                    out, err = b"", b""
                 if interrupt is not None:
                     raise interrupt
                 return 124, out or b"", err or b""

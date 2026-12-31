@@ -57,7 +57,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Sequence
 
-from . import artifacts, core, gitworktree, lease, workroot
+from . import artifacts, boundedrun, core, gitworktree, lease, workroot
 
 MARKER = ".valtrion-scratch.json"
 MARKER_KIND = "valtrion.scratch/1"
@@ -179,7 +179,7 @@ def _working_directories(os_name: str) -> "dict[int, str] | None":
     if os_name == "macos":
         from . import unityguard
         try:
-            done = subprocess.run(["lsof", "-a", "-d", "cwd", "-Fn"], capture_output=True, timeout=LSOF_TIMEOUT_SEC, check=False,
+            done = boundedrun.run(["lsof", "-a", "-d", "cwd", "-Fn"], capture_output=True, timeout=LSOF_TIMEOUT_SEC, check=False,
                                   env=unityguard.utf8_environment(os_name))
             found = parse_lsof_cwd(done.stdout)
         except (OSError, subprocess.SubprocessError, ValueError):

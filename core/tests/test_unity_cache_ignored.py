@@ -66,7 +66,7 @@ class BuildOutputTests(CacheTestCase):
     def test_without_git_nothing_is_tolerated(self):
         before = self.plan()
         write(self.project / "Assets" / "link.xml", "<linker/>\n")
-        with mock.patch.object(unitycache.subprocess, "run", side_effect=OSError("no git")):
+        with mock.patch.object(unitycache.boundedrun, "run", side_effect=OSError("no git")):
             self.assertIn("not stored", unityrun.keep_result(before, self.root, True))
 
     def test_a_tracked_file_that_matches_an_ignore_rule_is_not_build_output(self):

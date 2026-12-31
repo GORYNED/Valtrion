@@ -426,7 +426,7 @@ class LaunchTests(MacOSTestCase):
     def test_a_failed_process_listing_is_not_read_as_a_stopped_player(self):
         adapter, _ = self.installed()
         core.atomic_write_json(self.base / "state" / "running.json", {"pid": os.getpid(), "startToken": core.process_start_token(os.getpid())})
-        with mock.patch.object(macos, "_group_members", return_value=None), mock.patch.object(macos.os, "killpg", create=True):
+        with mock.patch.object(macos.supervise, "_group_has_members", return_value=None), mock.patch.object(macos.os, "killpg", create=True):
             outcome = adapter.terminate(self.device, "proj-gdv")
         self.assertEqual(constants.FAIL, outcome.status)
         self.assertTrue((self.base / "state" / "running.json").exists())

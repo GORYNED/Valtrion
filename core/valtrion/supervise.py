@@ -24,9 +24,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
-from . import constants, core, hiddendesktop, nowindow
+from . import boundedrun, constants, core, hiddendesktop, nowindow
 
 DEFAULT_STALL_SEC = 600.0
+#: How long one look at the process list may take before the answer counts as unknown.
+PS_TIMEOUT_SEC = 5.0
 SHORT_STALL_SEC = 180.0
 _MARKER = re.compile(rb"^GDV-RESULT (PASS|FAIL|BLOCKED|NEEDS_PERMISSION|STALL|TIMEOUT)\b[ \t]*(.*?)\r?$", re.MULTILINE)
 _MARKER_TAIL_BYTES = 64 * 1024
@@ -107,7 +109,8 @@ class PosixTree(ProcessTree):
 
     def cpu_seconds(self) -> float:
         try:
-            output = subprocess.run(["ps", "-axo", "pgid=,time="], capture_output=True, text=True, timeout=10, check=False).stdout
+            output = boundedrun.run(
+                ["ps", "-axo", "pgid=,time="], capture_output=True, text=True, timeout=10, check=False).stdout
         except (OSError, subprocess.SubprocessError):
             return 0.0
         total = 0.0
@@ -125,7 +128,7 @@ class PosixTree(ProcessTree):
         except PermissionError:
             return True
         # A group whose only members are zombies of our own child is gone once the child is reaped.
-        return self._process.poll() is None or _group_has_members(self._group)
+        return self._process.poll() is None or _group_has_members(self._group) is not False
 
     def kill(self) -> None:
         for sig, wait in ((signal.SIGTERM, self._grace), (signal.SIGKILL, 2.0)):
@@ -135,17 +138,20 @@ class PosixTree(ProcessTree):
                 return
             deadline = time.monotonic() + wait
             while time.monotonic() < deadline:
-                if self._process.poll() is not None and not _group_has_members(self._group):
+                if self._process.poll() is not None and _group_has_members(self._group) is False:
                     return
                 time.sleep(0.05)
 
 
-def _group_has_members(group: int) -> bool:
+def _group_has_members(group: int) -> bool | None:
+    """Whether a process group still has a non-zombie member; None when `ps` could not tell."""
     try:
-        output = subprocess.run(["ps", "-axo", "pgid=,stat="], capture_output=True, text=True, timeout=10, check=False).stdout
+        done = boundedrun.run(["ps", "-axo", "pgid=,stat="], capture_output=True, text=True, timeout=PS_TIMEOUT_SEC, check=False)
     except (OSError, subprocess.SubprocessError):
-        return False
-    for line in output.splitlines():
+        return None
+    if done.returncode != 0 or not done.stdout.strip():
+        return None  # a listing that failed says nothing about the group
+    for line in done.stdout.splitlines():
         parts = line.split()
         if len(parts) >= 2 and parts[0] == str(group) and not parts[1].startswith("Z"):
             return True
