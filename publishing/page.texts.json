@@ -86,7 +86,7 @@
         "value": "CANCELLED",
         "text": {
           "en": "Somebody stopped a Unity run. Nothing was proven.",
-          "ru": "Прогон Unity кто-то остановил. Ничего не доказано."
+          "ru": "Запуск Unity кто-то остановил. Ничего не доказано."
         },
         "output": "STATUS CANCELLED"
       }
