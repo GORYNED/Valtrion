@@ -8,6 +8,7 @@ import time
 import unittest
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from valtrion import cli, commands, config, constants, core, jobs, lease, remote
@@ -444,6 +445,29 @@ class DroppedConnectionTests(JobTestCase):
     def watch_over_unknown(self):
         self.job_id = "no-such-job"
         return self.watch_over(self.Loopback(()))
+
+
+class WaitClockTests(unittest.TestCase):
+    def test_the_counted_wait_never_drops_while_a_wait_ends(self):
+        now = [100.0]
+        seen = []
+
+        class Observed(jobs._Runner):
+            def __setattr__(self, name, value):
+                super().__setattr__(name, value)
+                if name in ("_waited_sec", "_wait_since") and hasattr(self, "_wait_since"):
+                    seen.append(self.lease_wait_elapsed())  # what the watch thread would read right here
+
+        with mock.patch.object(jobs, "time", SimpleNamespace(monotonic=lambda: now[0])):
+            runner = Observed.__new__(Observed)  # only the wait clock: no job folder is needed
+            runner._waited_sec, runner._wait_since = 5.0, None
+            with runner.waiting():
+                now[0] += 60.0
+                seen.clear()
+
+        self.assertTrue(seen)
+        self.assertGreaterEqual(min(seen), 65.0, seen)
+        self.assertEqual(65.0, runner._waited_sec)
 
 
 class ForwardingTests(unittest.TestCase):

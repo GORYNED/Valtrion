@@ -527,8 +527,9 @@ class _Runner:
         try:
             yield
         finally:
-            since, self._wait_since = self._wait_since, None
-            self._waited_sec += time.monotonic() - since
+            # added before the wait is marked over: the watch thread may count it twice for a moment, never not at all
+            self._waited_sec += time.monotonic() - self._wait_since
+            self._wait_since = None
 
     def command_environment(self) -> dict | None:
         """The payload's own `env` (which replaces the environment, as before) or, for a job with a work root, this process's

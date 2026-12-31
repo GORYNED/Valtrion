@@ -2,6 +2,10 @@
 
 Core (the `valtrion` Python package) and the Unity package `com.goryned.valtrion.unity` are versioned independently. The Unity changelog is in `integrations/unity/com.goryned.valtrion.unity/CHANGELOG.md`; `compat.json` lists compatible pairs.
 
+## 1.8.1 (2026-12-31)
+
+- **A wait for free disk space can no longer end a healthy job with a false `TIMEOUT`.** In the moment the wait ended, its time briefly counted as working time against `--timeout-sec`.
+
 ## 1.8.0 (2026-12-25)
 
 - **A `valtrion unity run` that waits says so.** While Unity of another project works outside Valtrion, a run waits, and it looked hung: `job list` showed "0 waiting" and a hash. Now the run says what it waits for, how long at most, that Unity has not started and that `--timeout-sec` counts only from its start. `job list` counts `unity run`s as running or waiting and shows the project by name, the reason, the progress and the log.
