@@ -757,7 +757,7 @@ class EncodingTests(unittest.TestCase):
         self.assertIsNone(unityguard.utf8_environment("windows"))
         done = SimpleNamespace(returncode=0, stdout=b"ok")
         with mock.patch.object(unityguard, "available_locales", return_value=frozenset({"c", "posix", "cutf8"})), \
-                mock.patch.object(unityguard.subprocess, "run", return_value=done) as run:
+                mock.patch.object(unityguard.boundedrun, "run", return_value=done) as run:
             self.assertEqual("ok", unityguard.run_text(["ps"]))
         options = run.call_args.kwargs
         if os.name == "nt":

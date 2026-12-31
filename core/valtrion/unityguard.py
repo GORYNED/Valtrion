@@ -27,7 +27,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Iterable, Sequence
 
-from . import config, core, lease
+from . import boundedrun, config, core, lease
 
 DEFAULT_MIN_FREE_MEMORY_MIB = 2048.0
 _COMMAND_LIMIT = 100
@@ -354,7 +354,7 @@ def available_locales() -> "frozenset[str] | None":
     if not _available_locales:
         names = None
         try:
-            done = subprocess.run(["locale", "-a"], capture_output=True, timeout=10, check=False)
+            done = boundedrun.run(["locale", "-a"], capture_output=True, timeout=10, check=False)
             if done.returncode == 0:
                 names = frozenset(_locale_key(line) for line in done.stdout.decode("utf-8", "replace").split())
         except (OSError, subprocess.SubprocessError):
@@ -389,7 +389,7 @@ def run_text(argv: Sequence[str], timeout_sec: float = PROBE_TIMEOUT_SEC) -> str
     which it shares otherwise and which stays switched after it exits."""
     options: dict = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {"env": utf8_environment()}
     try:
-        result = subprocess.run(list(argv), capture_output=True, timeout=timeout_sec, check=False, **options)
+        result = boundedrun.run(list(argv), capture_output=True, timeout=timeout_sec, check=False, **options)
     except (OSError, subprocess.SubprocessError):
         return None
     if result.returncode != 0:

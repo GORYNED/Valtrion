@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
-from .. import config, constants, core, doctor, retention, supervise
+from .. import boundedrun, config, constants, core, doctor, retention, supervise
 from ..adapter import Capabilities, DeviceHealth, DeviceInfo, PlatformAdapter, StepOutcome
 from ..project import profiles_file
 from . import register
@@ -519,7 +519,7 @@ class MacOSAdapter(PlatformAdapter):
         group = pid  # the player leads its own session, so its group id is its pid; a recorded group id is never trusted
 
         def running() -> bool:
-            return _group_members(group) is not False  # unknown (ps failed) counts as running: never assume a player stopped
+            return supervise._group_has_members(group) is not False  # unknown (ps failed) counts as running: never assume a player stopped
 
         alive = pid > 0 and core.process_alive(pid)
         if alive:
@@ -529,7 +529,7 @@ class MacOSAdapter(PlatformAdapter):
             ours = current == token  # another start time: the pid now belongs to an unrelated process
         else:
             # The leader is gone. A group id is not reused while any member exists, so surviving members belong to the player.
-            ours = _group_members(group) is not False
+            ours = supervise._group_has_members(group) is not False
         if ours and running():
             for sig, wait in ((signal.SIGTERM, KILL_GRACE_SEC), (signal.SIGKILL, 3.0)):
                 try:
@@ -647,19 +647,6 @@ def _bundle_problem(app: Path) -> str | None:
     if not executable or not (app / "Contents" / "MacOS" / executable).is_file():
         return f"{app} has no executable in Contents/MacOS"
     return None
-
-
-def _group_members(group: int) -> bool | None:
-    """Whether a process group still has a non-zombie member; None when `ps` could not tell."""
-    try:
-        output = subprocess.run(["ps", "-axo", "pgid=,stat="], capture_output=True, text=True, timeout=10, check=False).stdout
-    except (OSError, subprocess.SubprocessError):
-        return None
-    for line in output.splitlines():
-        parts = line.split()
-        if len(parts) >= 2 and parts[0] == str(group) and not parts[1].startswith("Z"):
-            return True
-    return False
 
 
 def _snapshot_settings(project: Path) -> dict[Path, bytes]:

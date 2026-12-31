@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from . import boundedrun
+
 HOME_ENV = "VALTRION_HOME"
 #: Set by the job runner for the work it does in-process: the launchd domain of the job (`gui/501`), `launchd` when the job is a launchd
 #: agent whose domain is not recorded yet, empty when it has none (a foreground job). Absent outside a job.
@@ -207,7 +209,7 @@ def process_start_token(pid: int) -> str | None:
     import subprocess
     try:
         # A fixed locale: `lstart` is written in the caller's language, and the runner and its watcher may have different ones.
-        done = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=10, check=False,
+        done = boundedrun.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=10, check=False,
                               env={**os.environ, "LC_ALL": "C"})
     except (OSError, subprocess.SubprocessError):
         return None

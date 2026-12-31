@@ -15,7 +15,7 @@ import subprocess
 from pathlib import Path
 from typing import Callable, Sequence
 
-from . import __version__, buildcache, checkout, compare, core, devicecache, diskspace, incremental, lease, nowindow, scratch, workroot
+from . import __version__, boundedrun, buildcache, checkout, compare, core, devicecache, diskspace, incremental, lease, nowindow, scratch, workroot
 from .resolver import HostCapabilities
 
 PROBE_TIMEOUT_SEC = 20
@@ -31,7 +31,7 @@ _MODULE_FOLDERS = {
 
 def run_probe(argv: Sequence[str]) -> tuple[int, str]:
     try:
-        done = subprocess.run(
+        done = boundedrun.run(
             list(argv), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=PROBE_TIMEOUT_SEC, check=False,
             **nowindow.OPTIONS)
     except subprocess.TimeoutExpired:

@@ -2,6 +2,11 @@
 
 Core (the `valtrion` Python package) and the Unity package `com.goryned.valtrion.unity` are versioned independently. The Unity changelog is in `integrations/unity/com.goryned.valtrion.unity/CHANGELOG.md`; `compat.json` lists compatible pairs.
 
+## Unreleased
+
+- **A finished run no longer hangs on a stuck helper process.** On an overloaded Mac a `ps` could stop in uninterruptible sleep, where no kill ends it, and Valtrion waited for it: the tests had ended, yet the run gave no result for more than 20 minutes, kept its leases and did not stop on `job cancel`. The helpers of runs and jobs (`ps`, `lsof`, `git`, `ssh` and others) are now left behind shortly after their time limit.
+- **An unreadable process list counts as unknown, not as empty.** A step's process group is still killed. `job cancel` that cannot check the job's process forces and releases nothing, says so and exits 2.
+
 ## 1.8.1 (2026-12-31)
 
 - **A wait for free disk space can no longer end a healthy job with a false `TIMEOUT`.** In the moment the wait ended, its time briefly counted as working time against `--timeout-sec`.

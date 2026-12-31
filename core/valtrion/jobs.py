@@ -28,7 +28,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, ContextManager, Mapping, Sequence
 
-from . import artifacts, constants, core, lease, nowindow, outputs, remote, supervise, unityguard, workroot
+from . import artifacts, boundedrun, constants, core, lease, nowindow, outputs, remote, supervise, unityguard, workroot
 from .artifacts import RunLayout
 
 EVENT_TYPES = (
@@ -209,7 +209,7 @@ def job_is_live(directory: Path, job: Mapping[str, Any], now: Callable[[], datet
     runner is verifiably alive, or it was updated moments ago and is still starting. A job left `running` by a killed runner is not."""
     if job.get("state") not in ("queued", "running"):
         return False
-    if _runner_is_ours(JobStore(directory), job.get("pid")):
+    if _runner_is_ours(JobStore(directory), job.get("pid")) is not False:
         return True
     return (now() - core.parse_utc(job["updatedUtc"])).total_seconds() < STARTUP_GRACE_SEC
 
@@ -423,7 +423,7 @@ def tail_info(directory: Path, from_offset: int, root: Path | None = None, now: 
     if job["state"] in ("queued", "running") and not lines and age >= LIVENESS_AGE_SEC:
         for process in _DETACHED:
             process.poll()  # a runner this process started and that was killed stays a zombie, which looks alive, until it is asked for
-        info["runnerAlive"] = _runner_is_ours(store, job.get("pid"))
+        info["runnerAlive"] = _runner_is_ours(store, job.get("pid")) is not False
     if root is not None:
         try:
             info["relDir"] = directory.resolve().relative_to(root.resolve()).as_posix()
@@ -1182,7 +1182,7 @@ def _launch_launchd(argv, directory, log, domain, spec, run_command, work_roots=
 
 
 def _run(command: Sequence[str]) -> tuple[int, str]:
-    done = subprocess.run(list(command), capture_output=True, text=True, timeout=60, check=False, **nowindow.OPTIONS)
+    done = boundedrun.run(list(command), capture_output=True, text=True, timeout=60, check=False, **nowindow.OPTIONS)
     return done.returncode, (done.stdout + done.stderr).strip()
 
 
@@ -1235,7 +1235,7 @@ def cancel_job(directory: Path, grace_sec: float = 15.0, sleep: Callable[[float]
     if job["state"] in ("finished", "cancelled"):
         return {"jobId": job["jobId"], "state": job["state"], "note": "already ended"}
     store.cancel.write_text(f"requested {core.utc_now()}\n", encoding="utf-8")
-    pid = job.get("pid") if _runner_is_ours(store, job.get("pid")) else None
+    pid = job.get("pid") if _runner_is_ours(store, job.get("pid")) is not False else None
     deadline = time.monotonic() + grace_sec
     while time.monotonic() < deadline:
         if store.read_job()["state"] in ("finished", "cancelled"):
@@ -1244,8 +1244,13 @@ def cancel_job(directory: Path, grace_sec: float = 15.0, sleep: Callable[[float]
             break
         sleep(0.25)
     forced = False
-    if pid and core.process_alive(pid) and _runner_is_ours(store, pid):
-        forced = supervise.kill_process_tree(pid)
+    if pid and core.process_alive(pid):
+        ours = _runner_is_ours(store, pid)
+        if ours:
+            forced = supervise.kill_process_tree(pid)
+        elif ours is None and (state := store.read_job()["state"]) not in ("finished", "cancelled"):
+            return {"jobId": job["jobId"], "state": state,
+                    "note": "asked to stop, but its process could not be checked, so nothing was forced or released; cancel it again"}
     final = store.read_job()
     if final["state"] not in ("finished", "cancelled"):
         # The runner is gone and left the job open; close it so no watcher waits for it, and free what it held. What it registered
@@ -1317,16 +1322,27 @@ def reap_cancelled_jobs(artifacts_root: Path, project: str, project_dir: Path, e
     return reaped
 
 
-def _runner_is_ours(store: JobStore, pid: int | None) -> bool:
+def _runner_is_ours(store: JobStore, pid: int | None) -> bool | None:
     """Whether `pid` is still the runner of this job and not an unrelated process that reused the number. The runner records its
-    start time; a process is stopped only when that matches, so a dead runner's pid is never used against someone else's process."""
+    start time; a process is stopped only when that matches, so a dead runner's pid is never used against someone else's process.
+    None when a start time cannot be read (`ps` gave no answer): the process is then neither stopped nor taken for gone. A runner
+    that could not record its own start time counts so only while it still updates its job."""
     if not pid or not core.process_alive(pid):
         return False
     try:
         recorded = core.read_json(store.directory / "runner.json")
     except (OSError, ValueError):
         return False
-    return recorded.get("pid") == pid and recorded.get("token") is not None and recorded.get("token") == core.process_start_token(pid)
+    if recorded.get("pid") != pid:
+        return False
+    if recorded.get("token") is None:
+        try:
+            age = (core.now() - core.parse_utc(store.read_job()["updatedUtc"])).total_seconds()
+        except (OSError, ValueError, KeyError):
+            return False
+        return None if age < STARTUP_GRACE_SEC else False
+    current = core.process_start_token(pid)
+    return None if current is None else recorded["token"] == current
 
 
 def _close_orphaned(store: JobStore, job: dict, remove_temporaries: bool = True) -> None:

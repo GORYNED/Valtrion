@@ -158,13 +158,13 @@ class LocaleTests(unittest.TestCase):
     def test_the_locales_are_read_with_locale_a_once(self):
         done = mock.Mock(returncode=0, stdout=b"C\nC.utf8\nPOSIX\nen_US.utf8\n")
         with mock.patch.object(unityguard, "_available_locales", []), \
-                mock.patch.object(unityguard.subprocess, "run", return_value=done) as run:
+                mock.patch.object(unityguard.boundedrun, "run", return_value=done) as run:
             self.assertEqual("en_US.UTF-8", unityguard.utf8_locale())
             self.assertEqual("en_US.UTF-8", unityguard.utf8_locale())
         self.assertEqual(1, run.call_count)
         self.assertEqual(["locale", "-a"], run.call_args.args[0])
         with mock.patch.object(unityguard, "_available_locales", []), \
-                mock.patch.object(unityguard.subprocess, "run", side_effect=OSError("no locale")):
+                mock.patch.object(unityguard.boundedrun, "run", side_effect=OSError("no locale")):
             self.assertIsNone(unityguard.available_locales())
 
 

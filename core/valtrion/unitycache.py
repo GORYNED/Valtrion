@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any, Callable, Sequence
 from xml.parsers import expat
 
-from . import __version__, core, nowindow, resultcache
+from . import __version__, boundedrun, core, nowindow, resultcache
 from .asmgraph import GUID_PREFIX, Graph, GraphError, guid_of_meta, parse_definition
 from .providers.unity import support
 
@@ -370,7 +370,7 @@ def git_ignored_labels(project: Path, labels: Sequence[str]) -> set[str]:
         return set()
     environment = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
     try:
-        completed = subprocess.run(["git", "check-ignore", "-z", "--stdin"], cwd=project, capture_output=True, timeout=_GIT_TIMEOUT_SEC,
+        completed = boundedrun.run(["git", "check-ignore", "-z", "--stdin"], cwd=project, capture_output=True, timeout=_GIT_TIMEOUT_SEC,
                                    check=False, env=environment, input="\0".join(paths).encode("utf-8", "surrogateescape") + b"\0",
                                    **nowindow.OPTIONS)
     except (OSError, subprocess.SubprocessError):

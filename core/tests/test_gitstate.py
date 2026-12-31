@@ -256,7 +256,7 @@ class GitEnvironmentTests(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0, "", "")
 
         with mock.patch.dict(os.environ, {"GIT_DIR": "/elsewhere/.git", "GIT_WORK_TREE": "/elsewhere"}):
-            with mock.patch("subprocess.run", fake_run):
+            with mock.patch("valtrion.boundedrun.run", fake_run):
                 workroot.run_git(["status"])
         self.assertNotIn("GIT_DIR", seen["env"])
         self.assertNotIn("GIT_WORK_TREE", seen["env"])
@@ -270,7 +270,7 @@ class GitEnvironmentTests(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0, "", "")
 
         with mock.patch.dict(os.environ, {"GIT_DIR": "/elsewhere/.git", "GIT_INDEX_FILE": "/elsewhere/index", "GIT_WORK_TREE": "/elsewhere"}):
-            with mock.patch("subprocess.run", fake_run):
+            with mock.patch("valtrion.boundedrun.run", fake_run):
                 compare.run_git(Path("."), ["status"])
         environment = seen["env"]
         for name in ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"):

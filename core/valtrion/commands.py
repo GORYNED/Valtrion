@@ -610,7 +610,10 @@ def _job(arguments: argparse.Namespace) -> int:
         elif action == "tail":
             _out(jobs.tail_info(directory, arguments.from_offset, config.load_host_settings().artifacts_root))
         else:
-            _out(jobs.cancel_job(directory))
+            cancelled = jobs.cancel_job(directory)
+            _out(cancelled)
+            if cancelled["state"] not in ("finished", "cancelled"):
+                return constants.EXIT_BLOCKED
         return constants.EXIT_PASS
     except (jobs.JobError, unityruns.RunError, config.ConfigError, ValueError) as error:
         return _blocked("job", str(error))
