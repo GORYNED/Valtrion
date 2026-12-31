@@ -110,7 +110,7 @@ class PosixTree(ProcessTree):
     def cpu_seconds(self) -> float:
         try:
             output = boundedrun.run(
-                ["ps", "-axo", "pgid=,time="], capture_output=True, text=True, timeout=PS_TIMEOUT_SEC, check=False).stdout
+                ["ps", "-axo", "pgid=,time="], capture_output=True, text=True, timeout=10, check=False).stdout
         except (OSError, subprocess.SubprocessError):
             return 0.0
         total = 0.0
